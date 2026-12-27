@@ -1,0 +1,6 @@
+private/
+sandbox/work/
+sandbox/backup/
+__pycache__/
+.pytest_cache/
+tickets/

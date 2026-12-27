@@ -1,0 +1,62 @@
+# Literature Search
+
+One search field over all your PDFs: the results come as you type, each with the pages where the words stand, and open there. When a
+paper is not here, the same words go to six open services, and the PDFs that are free come into your library.
+
+- **Your documents**: one folder or several, as untidy as they are. Titles, authors and years are read in the names of the files and in the
+  documents. Nothing in your folders is written, moved or renamed.
+- **Search**: accents, plurals, British or American spelling, compounds with or without hyphen make no difference. `"exact phrase"`, `-without`,
+  `author:`, `title:`, `venue:`, `year:2002-2010`, a DOI or a reference pasted whole.
+- **Reader**: the page found, its words lit, the others at the left.
+- **Duplicates**: one file in several folders; several files of one paper, told by their DOI, their text or their title, with what they take. The folder of
+  each opens; nothing is deleted for you.
+- **References**: BibTeX in one form, from the document, your own `.bib` files, or Crossref.
+- **Online**: OpenAlex, Crossref, arXiv, HAL, DOAJ and theses.fr in one list, each paper once. No account, no key. Google Scholar and the publishers'
+  own sites open in your browser, with your accounts: they do not let programs ask.
+
+## Start
+
+```
+git clone https://github.com/luyi-louis/literature-search && cd literature-search
+```
+
+Needs Python 3.11 or later with SQLite 3.43 or later, and Poppler (`poppler-utils`). No other package. Linux; Windows has never been tried.
+
+```
+./literature-search.sh            the window; closing it stops everything
+./literature-search.sh --icon     an icon on the desktop
+./literature-search.sh --no-window --port 8800     the server alone; its address, in a browser of yours
+```
+
+It asks for a folder, then reads it: some ten minutes for 2,000 documents, during which they can already be searched. At each later start only what is
+new is read. A scan without text is found by its name only.
+
+## What stays here, what leaves
+
+- Everything is made and kept on this computer, in `private/` (index, texts, pictures of first pages, settings, stars; `BIB_PRIVATE` moves it). The server
+  listens to `127.0.0.1` only, without a password: while it runs, any program or person logged in on this computer can ask it for your documents.
+- `Online`: the words you typed go to the services in blue, at Enter or at the press of a button, never while you type. Nothing else goes with them: no
+  name, no address, no key.
+- `BibTeX` of a paper online, and `Complete with Crossref`: the DOI goes to `api.crossref.org`.
+- `Download`: the PDF comes from the address that the service gives, into the folder of `Settings` › `Downloads`.
+
+## For another program, or a terminal
+
+The window need not be open.
+
+```
+./literature-search.sh search "raman gain" [--json] [--kind article] [--limit 10]     the documents, and the pages where the words stand
+./literature-search.sh bibtex <which> …                                               their references; <which>: an identifier or a DOI
+./literature-search.sh open <which> --page 12                                         the PDF, at the page
+./literature-search.sh duplicates ["raman gain"] [--json]                             what is there more than once
+./literature-search.sh file <which> | show <which> | overview | update
+python3 -B tests/run.py                                                               the tests (pytest; Playwright and a browser for those of the page)
+```
+
+`BIB_LIBRARY`: the folder of documents before one is chosen; `BIB_PRIVATE`: where the index goes; `BIB_PYTHON`: another Python than `python3`.
+
+How it works: `src/CONTRACT.md`.
+
+## Licence
+
+Apache 2.0: `LICENSE`, `NOTICE`.

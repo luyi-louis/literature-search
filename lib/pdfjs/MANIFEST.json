@@ -1,0 +1,36 @@
+{
+ "schema": "vendor-manifest/1",
+ "name": "PDF.js",
+ "version": "3.11.174",
+ "origin": "pdfjs-dist 3.11.174, Mozilla Foundation, https://mozilla.github.io/pdf.js/",
+ "licence": "Apache-2.0 (stated at the head of each script); the two fonts: BSD-3-Clause (LICENSE_FOXIT)",
+ "copied": "2026-12-27",
+ "note": "Copied byte for byte, never edited. This version runs code hidden in a font when it may build functions (CVE-2024-4367): always isEvalSupported: false, and a content policy without unsafe-eval, for the page and for the worker. The fonts draw the Symbol and Dingbats letters that a document does not hold.",
+ "files": [
+  {
+   "path": "pdf.min.js",
+   "source": "pdfjs-dist 3.11.174, build/pdf.min.js",
+   "sha256": "5b5799e6f8c680663207ac5b42ee14eed2a406fa7af48f50c154f0c0b1566946"
+  },
+  {
+   "path": "pdf.worker.min.js",
+   "source": "pdfjs-dist 3.11.174, build/pdf.worker.min.js",
+   "sha256": "feabdf309770ed24bba31a5467836cdc8cf639c705af27d52b585b041bb8527b"
+  },
+  {
+   "path": "FoxitSymbol.pfb",
+   "source": "pdfjs-dist 3.11.174, standard_fonts/FoxitSymbol.pfb",
+   "sha256": "47967d055530e7357088a08403115425643ec2cdfd6201ba8af0fbd7116c1539"
+  },
+  {
+   "path": "FoxitDingbats.pfb",
+   "source": "pdfjs-dist 3.11.174, standard_fonts/FoxitDingbats.pfb",
+   "sha256": "845c752392b6c914fb989c75a08b7792b88f542d2499042ef2889f8c814a16ed"
+  },
+  {
+   "path": "LICENSE_FOXIT",
+   "source": "pdfjs-dist 3.11.174, standard_fonts/LICENSE_FOXIT",
+   "sha256": "b578cdd2345840ada550bd12519533812320d5f1d21cf4c1c7e1b1b0a31c98b7"
+  }
+ ]
+}

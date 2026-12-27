@@ -1,0 +1,202 @@
+/* The side bar of the page.
+   Copyright 2026 Louis Tomczyk. Licensed under the Apache License, Version 2.0 (see LICENSE). */
+@font-face { font-family: "Suite UI"; font-weight: 100 400; src: local("Segoe UI"), local("SegoeUI"); }
+@font-face { font-family: "Suite UI"; font-weight: 500; src: local("Segoe UI Semibold"), local("SegoeUI-Semibold"); }
+@font-face { font-family: "Suite UI"; font-weight: 600 900; src: local("Segoe UI Bold"), local("SegoeUI-Bold"); }
+
+/* ── The charter's page tokens, light, then dark ───── */
+:root {
+  --suite-font: "Suite UI", "Segoe UI", system-ui, sans-serif;
+  --suite-bg: #f4f5f7;
+  --suite-panel: #ffffff;
+  --suite-text: #1b2230;
+  --suite-dim: #5b6575;
+  --suite-line: #dde1e8;
+  --suite-accent: #2b6cb0;
+  --suite-accent-fill: #1d6bcb;     /* a fill under white text: 5.23:1 */
+  --suite-chip: #eef1f5;
+  --suite-ok: #2f9e44;
+  --suite-off: #c92a2a;
+  --suite-warn: #e67700;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --suite-bg: #14181f; --suite-panel: #1b2029; --suite-text: #e3e8ef; --suite-dim: #9aa5b5;
+    --suite-line: #2c3440; --suite-accent: #6ea8e6; --suite-chip: #232b37;
+  }
+}
+:root[data-theme="dark"] {
+  --suite-bg: #14181f; --suite-panel: #1b2029; --suite-text: #e3e8ef; --suite-dim: #9aa5b5;
+  --suite-line: #2c3440; --suite-accent: #6ea8e6; --suite-chip: #232b37;
+}
+
+/* ── The bar's own tokens: light (the default), then dark ─────────────────── */
+.suite-side {
+  --suite-side: #1f2733;
+  --suite-side-text: #d8dee8;
+  --suite-side-dim: #8d99ab;
+  --suite-side-active: #2f3b4c;
+  --suite-side-edge: #3a4658;
+  --suite-side-field: #141a22;
+  --suite-side-focus: #2b6cb0;
+  --suite-side-fill: #1d6bcb;       /* the badge: white on it, 5.23:1 */
+  --suite-side-warn: #e0b45a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .suite-side:not([data-suite-theme="light"]) {
+    --suite-side: #0f1318; --suite-side-active: #232b37; --suite-side-focus: #6ea8e6;
+  }
+}
+:root[data-theme="dark"] .suite-side:not([data-suite-theme="light"]),
+.suite-side[data-suite-theme="dark"] {
+  --suite-side: #0f1318; --suite-side-active: #232b37; --suite-side-focus: #6ea8e6;
+}
+:root[data-theme="light"] .suite-side:not([data-suite-theme="dark"]),
+.suite-side[data-suite-theme="light"] {
+  --suite-side: #1f2733; --suite-side-active: #2f3b4c; --suite-side-focus: #2b6cb0;
+}
+
+/* ── The bar: 232 px open, 48 px folded ──────────────────────────────────── */
+.suite-side, .suite-side * { box-sizing: border-box; }
+.suite-side {
+  position: relative; flex: 0 0 232px; width: 232px; min-width: 0; height: 100%; margin: 0;
+  display: flex; flex-direction: column; padding: 14px 10px; overflow: hidden;
+  background: var(--suite-side); color: var(--suite-side-text); border: 0;
+  font: 400 14px/1.45 var(--suite-font); text-align: left; letter-spacing: normal; text-transform: none;
+}
+.suite-side[data-suite-side="folded"] { flex-basis: 48px; width: 48px; padding: 14px 6px; }
+
+/* the top: the name, its version, « ℓouis »; the button that folds the bar */
+.suite-side .suite-top { display: flex; align-items: flex-start; gap: 4px; flex: 0 0 auto; }
+.suite-side .suite-brand {
+  flex: 1; min-width: 0; display: block; padding: 6px 10px 14px; margin: 0;
+  color: inherit; text-decoration: none; background: transparent; border: 0;
+}
+.suite-side .suite-name {
+  display: block; font-size: 17px; font-weight: 600; line-height: 1.45; letter-spacing: .01em; color: var(--suite-side-text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.suite-side .suite-version {
+  display: block; font-size: 12px; font-weight: 400; line-height: 1.45; color: var(--suite-side-dim);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* « ℓouis », as LaTeX's $\ell$ouis: a serif face */
+.suite-side .suite-author {
+  display: block; margin: 1px 0 0; font: 400 13px/1.45 "Cambria Math", Cambria, "Times New Roman", serif;
+  color: var(--suite-side-text); opacity: .85; white-space: nowrap;
+}
+.suite-side .suite-fold {
+  flex: 0 0 auto; width: 28px; height: 28px; min-height: 0; padding: 0; margin: 4px 0 0;
+  font: 400 18px/1 var(--suite-font); color: var(--suite-side-dim); background: transparent;
+  border: 1px solid transparent; border-radius: 6px; box-shadow: none; cursor: pointer;
+}
+.suite-side .suite-fold:hover { color: var(--suite-side-text); background: var(--suite-side-active); }
+
+/* the search, under the name */
+.suite-side .suite-search { position: relative; flex: 0 0 auto; margin: 0 4px 10px; padding: 0; border: 0; }
+.suite-side .suite-q {
+  display: block; width: 100%; height: auto; margin: 0; padding: 7px 10px;
+  font: 400 13px/1.45 var(--suite-font); color: var(--suite-side-text);
+  background: var(--suite-side-field); border: 1px solid var(--suite-side-edge); border-radius: 6px; box-shadow: none;
+}
+.suite-side .suite-q::placeholder { color: var(--suite-side-dim); opacity: 1; }
+.suite-side .suite-q:focus { outline: 2px solid var(--suite-side-focus); outline-offset: 0; }
+.suite-side .suite-find {
+  display: none; flex: 0 0 auto; width: 36px; height: 32px; margin: 0 auto 6px; padding: 0;
+  font: 400 16px/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", var(--suite-font);
+  color: var(--suite-side-text); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+}
+.suite-side .suite-find:hover { background: var(--suite-side-active); }
+
+/* what the search found: a list under the field, over the entries */
+.suite-results {
+  position: fixed; z-index: 2147483000; max-height: 60vh; overflow-y: auto; margin: 0; padding: 4px;
+  list-style: none; background: var(--suite-side-field, #141a22); color: #d8dee8;
+  border: 1px solid #3a4658; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  font: 400 13px/1.35 "Suite UI", "Segoe UI", system-ui, sans-serif; text-align: left;
+}
+.suite-results[hidden] { display: none; }
+.suite-results .suite-hit {
+  display: block; margin: 0; padding: 6px 8px; border-radius: 5px; cursor: pointer; color: #d8dee8;
+}
+.suite-results .suite-hit[aria-selected="true"], .suite-results .suite-hit:hover { background: #2f3b4c; color: #fff; }
+.suite-results .suite-hit-label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suite-results .suite-hit-detail {
+  display: block; font-size: 11px; color: #8d99ab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.suite-results .suite-none { padding: 6px 8px; color: #8d99ab; }
+/* an element of the page the search went to: a ring for a moment */
+.suite-found { outline: 2px solid #e0b45a !important; outline-offset: 2px; }
+
+/* the body: the host's entries, which scroll on their own above the foot */
+.suite-side .suite-body {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin;
+  margin: 0; padding: 0;
+}
+.suite-side .suite-group {
+  margin: 12px 10px 4px; padding: 0; font: 600 11px/1.45 var(--suite-font); text-transform: uppercase;
+  letter-spacing: .08em; color: var(--suite-side-dim);
+}
+.suite-side .suite-group:first-child { margin-top: 0; }
+
+/* an entry: of the body (the host's) or of the foot (Report, Help, Settings) */
+.suite-side .suite-entry {
+  position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 0; margin: 0;
+  padding: 8px 10px; font: 400 14px/1.45 var(--suite-font); text-align: left; text-decoration: none;
+  color: var(--suite-side-text); background: transparent; border: 0; border-radius: 6px; box-shadow: none; cursor: pointer;
+}
+.suite-side .suite-entry:hover { background: var(--suite-side-active); }
+.suite-side .suite-entry.suite-active, .suite-side .suite-entry[aria-current="page"] {
+  background: var(--suite-side-active); color: #fff;
+}
+.suite-side .suite-icon {
+  position: relative; flex: 0 0 22px; width: 22px; text-align: center; font-size: 16px; line-height: 20px;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", var(--suite-font);
+}
+.suite-side .suite-icon img { display: block; width: 22px; height: 22px; border-radius: 5px; }
+.suite-side .suite-icon.suite-letter {
+  font: 600 11px/16px var(--suite-font); border: 1px solid var(--suite-side-dim); border-radius: 5px; width: 20px;
+  flex-basis: 20px; margin: 0 1px;
+}
+.suite-side .suite-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.suite-side .suite-sub {
+  display: block; font-size: 11px; color: var(--suite-side-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* the foot, set apart by a line: Report, Help, Settings; no frame */
+.suite-side .suite-foot {
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 2px; margin: 8px 0 0; padding: 10px 0 0;
+  border: 0; border-top: 1px solid var(--suite-side-active);
+}
+.suite-side .suite-foot .suite-entry { min-height: 34px; padding: 7px 10px; font-size: 13px; }
+.suite-side .suite-foot .suite-icon { font-size: 15px; font-family: var(--suite-font); }
+.suite-side .suite-badge {
+  flex: none; margin-left: auto; min-width: 18px; padding: 0 6px; border-radius: 999px;
+  font: 400 11px/17px var(--suite-font); text-align: center; color: #fff; background: var(--suite-side-fill);
+}
+.suite-side .suite-dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--suite-side-warn);
+}
+.suite-side .suite-dot.suite-bad { background: #ff8787; }
+.suite-side .suite-badge[hidden], .suite-side .suite-dot[hidden] { display: none; }
+/* the ticket template's own button, hidden by linkTicket (report.css gives it display: inline-flex) */
+.tr-button[hidden] { display: none !important; }
+
+.suite-side .suite-fold:focus-visible, .suite-side .suite-find:focus-visible,
+.suite-side .suite-entry:focus-visible, .suite-side .suite-brand:focus-visible {
+  outline: 2px solid var(--suite-side-focus); outline-offset: 1px;
+}
+
+/* folded: a strip of icons, each entry's name in its tooltip; the search a button that unfolds the bar on it */
+.suite-side[data-suite-side="folded"] .suite-brand,
+.suite-side[data-suite-side="folded"] .suite-search,
+.suite-side[data-suite-side="folded"] .suite-label,
+.suite-side[data-suite-side="folded"] .suite-sub,
+.suite-side[data-suite-side="folded"] .suite-group,
+.suite-side[data-suite-side="folded"] .suite-fold-hide { display: none; }
+.suite-side[data-suite-side="folded"] .suite-find { display: block; }
+.suite-side[data-suite-side="folded"] .suite-top { justify-content: center; }
+.suite-side[data-suite-side="folded"] .suite-fold { margin-top: 0; }
+.suite-side[data-suite-side="folded"] .suite-entry { justify-content: center; padding: 7px 0; }
+.suite-side[data-suite-side="folded"] .suite-badge { position: absolute; top: -4px; right: -2px; margin: 0; }
+.suite-side[data-suite-side="folded"] .suite-dot { position: absolute; bottom: 2px; right: 4px; }

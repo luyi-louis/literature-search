@@ -1,0 +1,13 @@
+Literature Search
+Copyright 2026 Louis Tomczyk
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes:
+
+- PDF.js 3.11.174, Copyright Mozilla Foundation, Apache License 2.0: lib/pdfjs/pdf.min.js, lib/pdfjs/pdf.worker.min.js
+- two fonts of the PDFium project, Copyright 2014 PDFium Authors, BSD 3-Clause: lib/pdfjs/FoxitSymbol.pfb,
+  lib/pdfjs/FoxitDingbats.pfb (lib/pdfjs/LICENSE_FOXIT)
+
+It starts, as programs of their own, the tools of Poppler (pdftotext, pdfinfo, pdftoppm; GPL), which are not part of it.
+A packaged copy that carries them carries their licences beside them.

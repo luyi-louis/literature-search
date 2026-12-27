@@ -1,0 +1,64 @@
+/* The reader (reader.js). The sheet of a document is white in both themes, and so are the colours put on it. Other colours: app.css. */
+#reader { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
+.reader-bar { flex: none; display: flex; align-items: center; gap: 4px 10px; height: 44px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--panel); user-select: none; }
+.reader-bar .sign:disabled { opacity: .35; pointer-events: none; }
+.reader-bar .sign.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); color: var(--text); }
+.reader-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reader-name .dim { margin-left: 10px; font-size: 13px; }
+.tools { flex: none; display: flex; align-items: center; gap: 2px; }
+.tools .number { height: 26px; min-width: 34px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; font-variant-numeric: tabular-nums; text-align: right; padding: 0 5px; box-sizing: content-box; }
+.tools .number:focus { outline: 2px solid var(--accent); }
+.tools .dim { padding: 0 4px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.share { min-width: 46px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.reader-bar .field { flex: 0 1 270px; height: 30px; gap: 4px; padding: 0 2px 0 8px; border-radius: 6px; }
+.reader-bar .field input { font-size: 14px; }
+.tally { white-space: nowrap; font-size: 13px; font-variant-numeric: tabular-nums; }
+.reader-body { flex: 1; min-height: 0; display: flex; }
+
+/* ---- the pages ---- */
+.sheets { flex: 1; min-width: 0; overflow: auto scroll; outline: none; background: var(--fill); }
+.sheets .space { position: relative; }
+.slow { position: absolute; left: calc(50% - 90px); top: 36vh; width: 180px; height: 6px; animation: late 0s .4s both; }
+@keyframes late { from { visibility: hidden; } to { visibility: visible; } }
+.sheets .sheet { position: absolute; inset: 0 auto auto 0; background: #fff; color: #1b2230; box-shadow: 0 1px 4px rgba(0, 0, 0, .28); overflow: hidden; }
+.sheet canvas, .sheet .still { display: block; width: 100%; height: 100%; }
+.spoilt { position: absolute; inset: 40% 0 auto; text-align: center; color: #5b6575; }
+/* The letters are over the picture and are not seen: only what is chosen or lit is. PDF.js gives each its place, in shares of the page. */
+.letters { position: absolute; z-index: 1; inset: 0 auto auto 0; overflow: clip; line-height: 1; transform-origin: 0 0; text-size-adjust: none; mix-blend-mode: multiply; user-select: text; }
+.letters[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.letters[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.letters[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.letters :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; }
+.letters ::selection { background: rgba(43, 108, 176, .32); color: transparent; }
+.letters br::selection { background: transparent; }
+.letters mark { margin: 0; padding: 0; border-radius: 0; background: #ffe45c; color: transparent; }
+.letters mark.on { background: #ff9f43; }
+.letters .end { position: absolute; inset: 100% 0 0; z-index: -1; cursor: default; user-select: none; }
+.letters .end.on { top: 0; }
+.links { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.links > * { position: absolute; border: 0; padding: 0; background: none; pointer-events: auto; border-radius: 2px; }
+.links > :hover { background: rgba(43, 108, 176, .14); }
+
+/* ---- the side ---- */
+.reader-side { flex: none; width: clamp(190px, 23%, 300px); display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--panel); user-select: none; }
+.reader-side .sorts { flex: none; height: 28px; margin: 8px 8px 6px; }
+.reader-side .sorts button { flex: 1; padding: 0 6px; }
+.reader-side .sorts.one { display: none; }
+.found-pages, .reader-side > .tree { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0; }
+.found-page { display: flex; align-items: baseline; gap: 6px; width: 100%; border: 0; background: none; padding: 5px 8px; text-align: left; font-size: 13px; line-height: 17px; content-visibility: auto; contain-intrinsic-size: auto 44px; }
+.found-page .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
+.found-page:hover, .leaf:hover { background: color-mix(in srgb, var(--fill) 60%, transparent); }
+.found-page.on { background: color-mix(in srgb, var(--accent) 13%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
+.reader-side button:focus-visible { outline-offset: -2px; }
+.tree .tree { padding-left: 14px; }
+.branch { display: flex; align-items: flex-start; }
+.fold { flex: none; width: 20px; border: 0; background: none; padding: 3px 0; color: var(--dim); font-size: 11px; line-height: 18px; }
+.leaf { flex: 1; min-width: 0; border: 0; background: none; padding: 3px 8px 3px 2px; text-align: left; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.reader-body > .middle { flex: 1; min-height: 0; }
+
+@container (max-width: 900px) {
+  .reader-name .dim, .reader-bar .share { display: none; }
+  .reader-bar { gap: 4px 6px; padding: 0 6px; }
+  .reader-bar .field { flex-basis: 210px; }
+}
+@container (max-width: 700px) { .reader-name b { display: none; } .reader-bar .zoom [title="Turn the pages"] { display: none; } }
