@@ -1,12 +1,12 @@
 /* What is there more than once: one line a group, and at its side its documents, first page under first page, with what says that they are the same and where
-   each copy is. Nothing is deleted here: the folder opens in the computer's own manager, and the library is looked at again when the window comes back.
-   B.duplicates(host, {input, said, update}) → {show(words), again(), plain(), key(ev), leave(), found()} */
+   each copy is: its folder opens in the computer's own manager, and one press puts it in the computer's trash, from where it comes back.
+   B.duplicates(host, {input, said, update, moved, bin}) → {show(words), again(), plain(), key(ev), leave(), found()} */
 'use strict';
 (function () {
   const B = window.BIB, HIT = 47;                          // pixels: a group of the list (views.css)
   const KINDS = [['file', 'Same file', 'One file in several places'], ['paper', 'Same paper', 'Several files of one paper, perhaps: the same DOI, text or title'], ['kept', 'Kept', 'Those you leave as they are']];
 
-  B.duplicates = (host, {input, said, update}) => {
+  B.duplicates = (host, {input, said, update, moved, bin}) => {
     let words = null, which = '', now = null, groups = [], chosen = -1, turn = 0, left = null, away = false, waiters = null;       // away: a folder was opened from here; waiters: what waits for the answer
 
     const bar = B.el('div', 'group'), body = B.el('div', 'body'), panel = B.el('div', 'panel results'), list = B.el('div', 'list'), aside = B.el('aside', 'panel card'), wide = B.el('div', 'wide');
@@ -128,7 +128,8 @@
           const row = B.el('div', 'copied-to'), path = B.el('span', 'way');
           path.title = place.replace('//', '/');
           path.append(...B.steps(place).map(p => `${B.folder(p.split('/').pop())} › `), B.el('span', 'file', place.split('/').pop()));
-          row.append(B.button('sign', `Open the folder of ${path.title}`, async () => { if ((await B.act('/api/reveal', {id: d.id, place})).ok) away = true; }, B.sign('folder', 18)), path);
+          row.append(B.button('sign', `Open the folder of ${path.title}`, async () => { if ((await B.act('/api/reveal', {id: d.id, place})).ok) away = true; }, B.sign('folder', 18)), path,
+            ...(bin ? [B.button('sign bin', 'Move this file to the trash; the others stay', ev => { if (ev.detail < 2) discard(d, place); }, B.sign('bin', 18))] : []));
           places.append(row);
         }
         top.append(first, about);
@@ -138,11 +139,24 @@
       aside.scrollTop = 0;
       pictures(looks);
     }
-    async function keep(g, on) {
-      const mine = aside.contains(document.activeElement);
-      if (!(await B.act('/api/duplicates', {mark: g.mark, keep: on})).ok) return;
+    // what a button of the card does changes the card: who came by the keyboard goes on in the list
+    async function act(address, given) {
+      const mine = aside.contains(document.activeElement), r = await B.act(address, given);
+      if (!r.ok) return r;
       await again();
       if (mine) (groups.length ? list : input).focus({preventScroll: true});
+      return r;
+    }
+    const keep = (g, on) => act('/api/duplicates', {mark: g.mark, keep: on});
+    let going = false;                                     // one at a time: the card changes under the mouse
+    async function discard(d, place) {
+      if (going) return;
+      going = true;
+      const r = await act('/api/trash', {id: d.id, place});
+      going = false;
+      moved();                                             // refused: something has changed there
+      if (!r.ok) { again(); return; }
+      B.toast(`In the trash: ${place.split('/').pop()}`, ['Undo', async () => { if ((await act('/api/restore', {undo: r.undo})).ok) { moved(); B.toast('Back in its folder'); } }]);
     }
     // back from the file manager: what was deleted there leaves the list at once, then the index
     window.addEventListener('focus', () => { if (away && host.isConnected) { again(); update(); } });

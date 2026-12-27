@@ -409,6 +409,8 @@
     /* ---- the index still to be made ---- */
     let progress = start.progress, library = start.library;
     let byHand = false;                                    // asked by him: then « Nothing new » is an answer
+    let quiet = false;                                     // he has just moved a file from here: it is known
+    const moved = () => { quiet = true; B.follow(); };
     const update = () => B.act('/api/update', {}).then(r => { if (r.ok) B.follow(); }), retry = () => { byHand = true; update(); };
     async function first() {
       const folder = await B.choose('A folder of documents');
@@ -470,9 +472,10 @@
         if (r.ok) { overview = r.overview; starred = r.starred; }
         const report = over && progress.report, more = report ? Math.max(0, Math.min(report.added, overview.spare - had)) : 0;
         const changed = report ? [[report.added, 'new'], [report.changed, 'changed'], [report.moved, 'moved'], [report.removed, 'gone'], [more, 'there twice']].filter(([n]) => n) : [];
-        if (changed.length && !first) B.toast(changed.map(([n, word]) => `${B.count(n)} ${word}`).join(' · '));
+        if (changed.length && !first && (!quiet || byHand)) B.toast(changed.map(([n, word]) => `${B.count(n)} ${word}`).join(' · '));
         else if (over && byHand && !changed.length && !(report && report.stopped)) B.toast(library.here ? progress.error || 'Nothing new' : 'Still not there');
         if (over) byHand = false;
+        if (over && !progress.running) quiet = false;
         drawWork(); drawNotes();
         if (library.here && !before.here && !progress.running) update();
         if (far()) { if (over) again(); } else if (over || overview.documents) again(); else draw();
@@ -511,11 +514,11 @@
       else if (at === list && (ev.key === 'Home' || ev.key === 'End')) { ev.preventDefault(); choose(ev.key === 'Home' ? 0 : items.length - 1); }
     });
     window.addEventListener('popstate', fromAddress);
-    // the button of the column that opened it is no longer in view on the front page
+    // on the front page there is one place to type, and nothing else to go back to
     document.addEventListener('close', ev => { if (ev.target.tagName === 'DIALOG' && host.dataset.view === 'home' && !host.inert) input.focus(); }, true);
 
     const saying = view => (text, title = '') => { if (view()) { total.textContent = text; total.title = title; } };
-    const online = B.online(away, {start, input, seek, said: saying(far)}), duplicates = B.duplicates(doubles, {input, update, said: saying(twice)});
+    const online = B.online(away, {start, input, seek, said: saying(far)}), duplicates = B.duplicates(doubles, {input, update, moved, bin: start.trash, said: saying(twice)});
     drawWork(); drawNotes(); draw();
     fromAddress();
     input.focus();

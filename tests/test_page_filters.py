@@ -1,7 +1,7 @@
 """The filters, the table, the place in the list, driven as a user would: python3 -B tests/run.py --only tests/test_page_filters.py  (how: driven.py)"""
 import sys
 
-from driven import NOTES, STEPS, drive, step, steps_of
+from driven import NOTES, OPEN, STEPS, drive, step, steps_of
 
 
 @step
@@ -396,6 +396,6 @@ def the_years_stay_on_one_line_in_a_narrow_window(p):
 
 
 if __name__ == '__main__':
-    drive(sys.argv[1], sys.argv[3:] or STEPS)
+    drive(sys.argv[1], sys.argv[3:] or STEPS, OPEN)
 else:
     told, test_step, test_the_server_never_failed = steps_of(__file__)

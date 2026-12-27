@@ -38,7 +38,7 @@ def one_file_in_two_folders(p):
 @step
 def each_copy_shows_its_folder(p):
     for n, place in enumerate(('B___Physics/B___P_Photonics/B___P_P_Books/(Bexfield, 2004) A treatise on amplifiers.pdf', 'C_Archives/Kept/the same treatise.pdf')):
-        said = p.posted('/api/reveal', lambda n=n: p.find('.twice .places button').nth(n).click())
+        said = p.posted('/api/reveal', lambda n=n: p.find('.twice .places button:not(.bin)').nth(n).click())
         assert said['place'] == place and len(said['id']) == 12
 
 
@@ -46,7 +46,7 @@ def each_copy_shows_its_folder(p):
 def back_from_the_folder_the_copy_deleted_leaves_the_list(p):
     copy = LIBRARY / 'C_Archives/Kept/the same treatise.pdf'
     aside = copy.read_bytes()
-    p.find('.twice .places button').nth(1).click()
+    p.find('.twice .places button:not(.bin)').nth(1).click()
     p.settled()
     p.page.evaluate("() => window.dispatchEvent(new Event('focus'))")          # only to compare: he will go there again
     p.settled()
@@ -98,6 +98,62 @@ def two_files_of_one_paper_and_what_says_so(p):
         one.unlink()
         other.unlink()
         read(p, lambda: p.find('.work button').click(), '2 gone')
+    assert groups(p) == [BOOK]
+
+
+def followed(p):
+    """The page knows that the update is over."""
+    p.settled()
+    p.find('.work button:text-is("↻")').wait_for()
+    p.settled()
+
+
+def bin_of(p, place):
+    return p.find('.twice .copied-to', has_text=place).locator('.bin')
+
+
+@step
+def this_one_goes_to_the_trash_and_comes_back(p):
+    kept, copy, trash = LIBRARY / 'B___Physics/B___P_Photonics/B___P_P_Books/(Bexfield, 2004) A treatise on amplifiers.pdf', LIBRARY / 'C_Archives/Kept/the same treatise.pdf', LIBRARY.parent / 'share/Trash'
+    content = copy.read_bytes()
+    assert p.find('.twice .bin').count() == 2
+    bin_of(p, 'the same treatise.pdf').click()
+    p.find('.toast', has_text='In the trash: the same treatise.pdf').wait_for()
+    p.find('.twice .middle', has_text='No duplicate').wait_for()
+    assert not copy.exists() and kept.read_bytes() == content == (trash / 'files/the same treatise.pdf').read_bytes()
+    followed(p)
+    assert p.find('.toast').count() == 1 and p.find('.toast .chip').text_content() == 'Undo', 'what the update found is known already'
+    p.find('.toast .chip').click()
+    p.find('.toast', has_text='Back in its folder').wait_for()
+    p.find('.twice .hit').wait_for()                        # at the end of the update
+    assert groups(p) == [BOOK] and copy.read_bytes() == content and list((trash / 'files').iterdir()) == [] == list((trash / 'info').iterdir())
+    followed(p)
+    bin_of(p, '(Bexfield, 2004)').focus()                    # the other one, by the keyboard
+    p.keys.press('Enter')
+    p.find('.toast', has_text='In the trash: (Bexfield, 2004)').wait_for()
+    p.find('.twice .middle', has_text='No duplicate').wait_for()
+    assert not kept.exists() and copy.exists() and p.focused() == 'q'
+    p.find('.toast .chip').click()
+    p.find('.toast', has_text='Back in its folder').wait_for()
+    p.find('.twice .hit').wait_for()
+    followed(p)
+    assert groups(p) == [BOOK] and kept.read_bytes() == content
+
+
+@step
+def the_only_one_left_is_refused(p):
+    copy = LIBRARY / 'C_Archives/Kept/the same treatise.pdf'
+    aside = copy.read_bytes()
+    copy.unlink()                                          # elsewhere, the page still shows it
+    try:
+        bin_of(p, '(Bexfield, 2004)').click()
+        p.find('.toast', has_text='No other copy is there now: it stays').wait_for()
+        assert list((LIBRARY / 'B___Physics/B___P_Photonics/B___P_P_Books').glob('(Bexfield*'))
+        p.find('.twice .middle', has_text='No duplicate').wait_for()
+        followed(p)
+    finally:
+        copy.write_bytes(aside)
+    read(p, lambda: p.find('.work button').click(), '1 new · 1 there twice')
     assert groups(p) == [BOOK]
 
 

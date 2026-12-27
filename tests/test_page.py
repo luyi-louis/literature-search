@@ -11,43 +11,50 @@ import tinypdf
 LIBRARY = None
 
 
+SEEN = """() => [...document.querySelectorAll('body *')].filter(n => n.checkVisibility({opacityProperty: true}) && !n.children.length && (n.textContent.trim() || n.matches('input, img, progress'))).map(n => n.id || n.textContent)"""
+
+
 @step
-def the_front_page_is_the_field_and_nothing_else(p):
+def the_front_page_is_the_field_beside_the_column(p):
     p.at_home()
     assert p.focused() == 'q', 'the field has the focus at the start'
-    seen = """() => [...document.querySelectorAll('body *')].filter(n => n.checkVisibility({opacityProperty: true}) && !n.children.length && (n.textContent.trim() || n.matches('input, img, progress'))).map(n => n.id || n.textContent)"""
-    assert p.page.evaluate(seen) == ['q'] and p.find('#q').get_attribute('placeholder') == 'Search'
-    box = p.find('#stage .field').bounding_box()
-    assert abs(box['x'] + box['width'] / 2 - 683) < 2 and 200 < box['y'] < 360
-    p.page.mouse.move(4, 300)
-    p.page.wait_for_function(f'() => ({seen})().includes("Settings")')
-    assert p.find('#stage .field').bounding_box() == box and p.focused() == 'q', 'the column comes over the page, which does not move'
-    p.page.mouse.move(700, 600)
-    p.page.wait_for_function(f'() => ({seen})().length === 1')
-    p.keys.press('Shift+Tab')
-    p.page.wait_for_function(f'() => ({seen})().includes("Settings")')
-    p.page.focus('#q')
-    p.page.wait_for_function(f'() => ({seen})().length === 1')
+    assert [t for t in p.page.evaluate(SEEN) if len(t) > 1] == [] and 'q' in p.page.evaluate(SEEN) and p.find('#q').get_attribute('placeholder') == 'Search', 'signs, not a word'
+    side, box = p.find('#side').bounding_box(), p.find('#stage .field').bounding_box()
+    assert side['x'] == 0 and side['width'] == 48 and side['height'] == 768 and abs(box['x'] + box['width'] / 2 - (48 + 1366) / 2) < 2 and 200 < box['y'] < 360
+    for entry in ('search', 'library', 'duplicates', 'online'):
+        assert p.find(f'[data-suite-id={entry}] svg').is_visible() and p.find(f'[data-suite-id={entry}]').get_attribute('title'), entry
     p.keys.type('d')
     p.find('.hit').first.wait_for()
-    assert p.focused() == 'q' and 'Settings' in p.page.evaluate(seen) and p.find('#stage .field').bounding_box()['y'] < 40
+    assert p.focused() == 'q' and p.find('#side').bounding_box() == side and p.find('#stage .field').bounding_box()['y'] < 40
     p.keys.press('Escape')
     p.at_home()
-    p.page.wait_for_function(f'() => ({seen})().length === 1')
 
 
 @step
-def the_front_page_after_a_dialog_and_under_a_finger(p):
+def the_column_folds_and_never_goes_away(p):
+    p.page.click('.suite-fold')
+    assert p.find('#side').bounding_box()['width'] > 200 and 'Settings' in p.page.evaluate(SEEN)
+    p.page.reload()
+    p.at_home()
+    assert p.find('#side').bounding_box()['width'] > 200, 'as it was left'
+    p.page.click('.suite-fold')
+    for view in ('library', 'duplicates', 'online', 'search'):
+        p.view(view)
+        assert p.find('#side').bounding_box()['width'] == 48 and p.find(f'[data-suite-id={view}]').is_visible(), view
+    p.page.reload()
+    p.at_home()
+    assert p.find('#side').bounding_box()['width'] == 48
+
+
+@step
+def the_front_page_after_a_dialog(p):
     p.at_home()
     for entry in ('[data-suite=help]', '[data-suite=settings]'):
         p.side(entry)
         p.find('dialog').wait_for()
-        p.page.mouse.move(700, 600)
         p.keys.press('Escape')
         p.find('dialog').wait_for(state='detached')
         assert p.focused() == 'q', entry
-    pressed = p.page.evaluate("""() => { const n = document.elementFromPoint(6, 150); return n.closest('[data-suite-id]') === null; }""")
-    assert pressed, 'an entry that is not seen is not under the finger'
 
 
 @step

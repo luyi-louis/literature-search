@@ -187,6 +187,7 @@ Host checked, POST only from the page itself, strict content policy, one instanc
 | `POST /api/open` `{id, page}` | the PDF in the system's viewer (at the page with Evince, Okular, Xreader, Atril) |
 | `POST /api/reveal` `{id, place}` | its folder in the file manager; `place`: one of its `places`, as they are given; anything else is refused |
 | `GET /api/duplicates?q=&which=`; `POST /api/duplicates` `{mark, keep}` | what is there more than once; a group left as it is, or told again |
+| `POST /api/trash` `{id, place}` → `{undo}`; `POST /api/restore` `{undo}` | a duplicate, this one of its `places`, to the trash of the computer, and back during the same session. Refused, and the file stays, unless its content is still the one of the index and another file of its group is there now (read again, both). `trash` in `/api/start`: this computer has one known here (Linux so far) |
 | `POST /api/light` `{q, text}` | `{lit, best}`: the words of the query in the text of a page; 256 kB at most |
 | `GET /web/pdf.min.js`, `pdf.worker.min.js`, `FoxitSymbol.pfb`, `FoxitDingbats.pfb` | the received copies of `lib/pdfjs`, with the content policy: a worker's is that of its own answer |
 | `POST /api/star` `{id, on}` | the starred identifiers |
@@ -212,7 +213,7 @@ The PDFs fetched go to `Papers` in the user's Downloads (`BIB_DOWNLOADS`) until 
 
 ## The page (`src/interface/web/`)
 
-At the start, one field and nothing else; the column comes over the page when the mouse is at the left edge, or by Shift+Tab. At the first letter the field goes up, the column and the results come. A fault is said under the field.
+At the start, one field beside the column, which is always there: a strip of signs, or unfolded, as it was left. At the first letter the field goes up and the results come. A fault is said under the field.
 Column of the suite at the left (`lib/charte`): Search, Library, Duplicates, Online; Report, Help, Settings at the foot; its own search field hidden, the page's is the search. The field is focused at the start and by `/`; results as typed. Filters are the facets
 themselves: chips with their counts. A result: a sign for its kind, the title, authors, venue, year; the numbers of the pages where the words stand, the best in bold: a click opens the reader there. Their text is in the card only.
 Keys: ↑ ↓ among the results from anywhere in the page, Enter opens the one chosen (Ctrl+Enter in the system's viewer), → goes into its pages and ← comes back, a letter goes in the field; Escape closes the card
@@ -233,7 +234,7 @@ Fast on 2,275 documents: only the rows in view are in the page. Both themes. 136
 ### Duplicates (`duplicates.js`)
 
 The same field filters them. One line a group: `× 3`, one file in three places; `≈ 2`, two files of one paper, perhaps; what the copies take. At its side its documents, first page under first page, with what says that they are the same
-and each place, whose folder opens. The application deletes nothing: when the window comes back from the file manager, the index is brought up to date, and what was deleted there leaves the list. `Keep all`: no longer told, but under `Kept`.
+and each place, whose folder opens. The bin at the end of a place puts this file in the computer's trash, and `Undo` brings it back; the last file of a group never goes (`trash.py`: a file is moved whole on its own disk, never deleted, copied or written over). When the window comes back from the file manager, the index is brought up to date, and what was deleted there leaves the list. `Keep all`: no longer told, but under `Kept`.
 A reading that brings a document already there says so (`1 there twice`).
 
 ### Online (`online.js`)

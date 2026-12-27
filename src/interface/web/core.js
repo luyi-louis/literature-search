@@ -30,7 +30,7 @@
     shelf: 'M3,3.5H6.5V16.5H3ZM6.5,3.5H10V16.5H6.5ZM11.5,4.5L14.8,3.7L17.5,15.8L14.2,16.5Z',
     globe: 'M10,2.5A7.5,7.5 0 1 0 10,17.5A7.5,7.5 0 1 0 10,2.5ZM2.5,10H17.5M10,2.5C6,6.5 6,13.5 10,17.5C14,13.5 14,6.5 10,2.5',
     fetch: 'M10,3V13M5.5,8.8L10,13.3L14.5,8.8M3.5,17H16.5',
-    folder: 'M2.5,4.5H8L9.5,6.5H17.5V16H2.5Z',
+    folder: 'M2.5,4.5H8L9.5,6.5H17.5V16H2.5Z', bin: 'M3.5,5.5H16.5M8,5.5V3.5H12V5.5M5,5.5L5.8,17H14.2L15,5.5M8.4,8.5V14M11.6,8.5V14',
     outside: 'M8,4H4V16H16V12M11,3.5H16.5V9M16.5,3.5L9.5,10.5',
     copy: 'M7,7H16.5V17H7ZM13,7V3.5H3.5V13.5H7',
     pages: 'M6.5,2.5H16.5V14.5H6.5ZM6.5,5H3.5V17.5H13.5V14.5',
@@ -104,12 +104,14 @@
 
   /* ---- words said, dialogs ---- */
   let said = null;
-  B.toast = text => {
+  // way: [name, what it does], a button that stays longer
+  B.toast = (text, way) => {
     if (said) said.remove();
     const n = said = B.el('div', 'toast', text);
     n.setAttribute('role', 'status');
+    if (way) n.append(B.button('chip', '', () => { n.remove(); way[1](); }, way[0]));
     document.body.append(n);
-    setTimeout(() => n.remove(), 4000);
+    setTimeout(() => n.remove(), way ? 12000 : 4000);
   };
   // content: nodes; answers: [[label, value, class]]; resolves the value of the button pressed, null on Escape
   B.dialog = (content, answers = [], cls = '') => new Promise(done => {

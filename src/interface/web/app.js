@@ -120,7 +120,7 @@
       part('In a document', pairs([[code('← →'), 'Page before, page after'], [code('F3'), 'Next place found; Shift+F3, the one before'], [code('Ctrl+F'), 'Words in this document'], [code('Ctrl+wheel'), 'Larger, smaller; also Ctrl++, Ctrl+−'],
         [code('Ctrl+0'), 'Fit the width'], [code('Alt+←'), 'Back to where a link was'], [code('Ctrl+P'), 'The browser\'s viewer: print, save'], [code('Esc'), 'Back to the results']]))),
       column(
-      part('Signs', pairs(B.KINDS.map(([k, name]) => [B.sign(k), k === 'other' ? 'Its folder does not say its kind' : name]).concat([[code('× 3'), 'The same document in three places'], [code('≈ 2'), 'Perhaps the same as another document'], [code('★'), 'Starred']]))),
+      part('Signs', pairs(B.KINDS.map(([k, name]) => [B.sign(k), k === 'other' ? 'Its folder does not say its kind' : name]).concat([[code('× 3'), 'The same document in three places'], [code('≈ 2'), 'Perhaps the same as another document'], [B.sign('bin', 16), 'This file goes to the computer\'s trash; the others stay'], [code('★'), 'Starred']]))),
       part('Keys', pairs([[code('/'), 'The field'], [code('↑ ↓'), 'Next document'], [code('→'), 'Its other pages; ← comes back'], [code('Enter'), 'Open at the best page'], [code('Ctrl+Enter'), 'Open in the computer\'s viewer'], [code('Esc'), 'Close the card, empty the field, then the filters']]))),
     ], [['Close', null]], 'help');
   }
@@ -157,6 +157,7 @@
     page = B.page($('stage'), start);
     shell = window.SuiteShell.mount({element: $('side'), name: B.NAME, version: start.version, key: 'bibliography',
       nav: Object.entries(VIEWS).map(([id, v]) => ({id, label: v.label, title: v.title, onSelect: () => page.show(id)})), report: start.tickets ? 'ticket' : () => {}, help, settings: B.settings});
+    try { if (localStorage.getItem('bibliography.suite-side') === null) shell.fold(true); } catch (e) { /* open, then */ }         // a strip of signs until he unfolds it; then as he left it
     for (const [id, v] of Object.entries(VIEWS)) { const icon = shell.entry(id).querySelector('.suite-icon'); icon.classList.remove('suite-letter'); icon.replaceChildren(B.sign(v.sign, 22)); }
     const here = () => { shell.active(page.view()); if (!reader || !reader.open()) document.title = `${VIEWS[page.view()].label} · ${B.NAME}`; };
     reader = B.reader($('reader'), $('stage'), here);

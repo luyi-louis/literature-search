@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import socket
 import subprocess
 import threading
@@ -18,6 +19,7 @@ import types
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -66,6 +68,11 @@ class Client:
                 return told
             time.sleep(0.02)
         raise AssertionError(told)
+
+    def settled(self):
+        """No update is running any more."""
+        while self.get('/api/progress')['progress']['running']:
+            time.sleep(0.02)
 
     def one(self, words):
         """The only document that these words find."""
@@ -512,6 +519,90 @@ def test_an_update_cuts_what_was_kept(fresh):
         fresh.post('/api/update')
         fresh.read(2 if name == 'again.pdf' else 4)
         assert fresh.server.settings.kept == [] == server.Settings(fresh.server.private, None).kept
+
+
+@pytest.fixture
+def bin(tmp_path, monkeypatch):
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'share'))
+    return tmp_path / 'share/Trash'
+
+
+def twice(fresh):
+    """The first document in two places: (the file, its copy)."""
+    first = fresh.server.index.library / 'B___One/(2001, Joubeau, PTL) First.pdf'
+    copy = first.parent.parent / 'B___Two/Copy, « déjà » 100%.pdf'
+    shutil.copyfile(first, copy)
+    fresh.server.update()
+    fresh.settled()
+    return first, copy
+
+
+def test_a_duplicate_goes_to_the_trash_and_comes_back(fresh, bin):
+    first, copy = twice(fresh)
+    content, (document,) = first.read_bytes(), fresh.get('/api/duplicates')['groups'][0]['documents']
+    assert document['places'] == ['B___One/' + first.name, 'B___Two/' + copy.name] and fresh.get('/api/start')['trash'] is True
+    for gone, stays in ((copy, first), (first, copy)):
+        place = f'{gone.parent.name}/{gone.name}'
+        told = fresh.post('/api/trash', id=document['id'], place=place)
+        assert told['ok'] and not gone.exists() and stays.read_bytes() == content == (bin / 'files' / gone.name).read_bytes()
+        assert fresh.get('/api/duplicates')['total'] == 0, 'before the index knows'
+        again = fresh.post('/api/trash', id=document['id'], place=f'{stays.parent.name}/{stays.name}')
+        assert not again['ok'] and stays.exists(), 'the last one stays'
+        fresh.settled()
+        assert fresh.get('/api/document', id=document['id'])['document']['places'] == [f'{stays.parent.name}/{stays.name}']
+        assert fresh.post('/api/restore', undo=told['undo']) == {'ok': True} and gone.read_bytes() == content and not any((bin / 'files').iterdir())
+        assert not fresh.post('/api/restore', undo=told['undo'])['ok'] and gone.exists()
+        fresh.settled()
+        assert fresh.get('/api/duplicates')['total'] == 1
+
+
+def test_only_a_file_whose_copy_is_there_now_goes_to_the_trash(fresh, bin, monkeypatch):
+    first, copy = twice(fresh)
+    content, id = first.read_bytes(), fresh.get('/api/duplicates')['groups'][0]['documents'][0]['id']
+    monkeypatch.setattr(fresh.server, 'update', lambda: None)               # the index knows nothing of what follows
+    here = {'id': id, 'place': 'B___One/' + first.name}
+    alone = fresh.one('second')
+    for wrong in ({}, {'id': id}, {'place': here['place']}, {'id': 7, 'place': here['place']}, {'id': id, 'place': None}, {'id': id, 'place': 'B___One'}, {'id': id, 'place': '../' + first.name}, {'id': id, 'place': str(first)},
+                  {'id': alone['id'], 'place': alone['places'][0]}, {'id': alone['id'], 'place': here['place']}):
+        assert not fresh.post('/api/trash', **wrong)['ok'], wrong
+    copy.write_bytes(content + b'\n% another content')
+    assert fresh.post('/api/trash', **here) == {'ok': False, 'message': 'No other copy is there now: it stays'}
+    first.write_bytes(content + b'\n% another content')
+    copy.write_bytes(content)
+    assert fresh.post('/api/trash', **here) == {'ok': False, 'message': 'This file has changed: it stays'}
+    first.write_bytes(content)
+    copy.unlink()
+    copy.symlink_to(first)
+    assert not fresh.post('/api/trash', **here)['ok'], 'a link is no copy'
+    copy.unlink()
+    assert not fresh.post('/api/trash', **here)['ok'] and first.read_bytes() == content and not bin.exists()
+    assert fresh.post('/api/trash', id=id, place='B___Two/' + copy.name) == {'ok': False, 'message': 'This file is no longer there'}
+
+
+def test_two_presses_at_once_leave_one(fresh, bin):
+    first, copy = twice(fresh)
+    id = fresh.get('/api/duplicates')['groups'][0]['documents'][0]['id']
+    with ThreadPoolExecutor(8) as pool:
+        told = list(pool.map(lambda place: fresh.post('/api/trash', id=id, place=place)['ok'], ['B___One/' + first.name, 'B___Two/' + copy.name] * 4))
+    assert told.count(True) == 1 and first.exists() + copy.exists() == 1 and len(list((bin / 'files').iterdir())) == 1
+
+
+def test_one_of_two_files_of_a_paper_goes_to_the_trash(fresh, bin):
+    library = fresh.server.index.library
+    for name, more in (('one.pdf', ''), ('other.pdf', 'Downloaded yesterday')):
+        small.tinypdf.write(library / name, ['\n'.join([*(f'{a} {b}' for a in 'river mountain garden window letter morning candle shadow'.split() for b in 'quincunx prism lantern quarter glass beam number loss'.split()), more])])
+    fresh.server.update()
+    fresh.settled()
+    (group,) = fresh.get('/api/duplicates')['groups']
+    assert group['kinds'] == ['paper'] and len(group['documents']) == 2
+    chosen = next(d for d in group['documents'] if d['places'] == ['other.pdf'])
+    assert fresh.post('/api/trash', id=chosen['id'], place='other.pdf')['ok'] and (library / 'one.pdf').exists() and not (library / 'other.pdf').exists()
+
+
+def test_a_trash_that_cannot_be_leaves_the_file(fresh):
+    first, copy = twice(fresh)
+    told = fresh.post('/api/trash', id=fresh.get('/api/duplicates')['groups'][0]['documents'][0]['id'], place='B___One/' + first.name)
+    assert not told['ok'] and told['message'].startswith('It could not go to the trash (') and first.exists() and copy.exists()
 
 
 def test_a_group_that_grew_replaces_the_one_that_was_kept(fresh):

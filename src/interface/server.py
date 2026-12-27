@@ -9,12 +9,14 @@ Closing the window stops everything.
 """
 import argparse
 import dataclasses
+import hashlib
 import http.client
 import http.server
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import socket
 import stat
 import sys
@@ -28,7 +30,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [p for p in (str(ROOT / 'src'), str(ROOT / 'lib')) if p not in sys.path]
 
-from interface import crossref, documents, places, tickets, window  # noqa: E402
+from interface import crossref, documents, places, tickets, trash, window  # noqa: E402
 from interface.settings import Settings, SettingsError, library_folder, private_folder  # noqa: E402
 from library import bibtex, duplicates  # noqa: E402
 from library.apart import Busy, Index, NoLibrary  # noqa: E402
@@ -39,7 +41,7 @@ from online.net import Failed, checked  # noqa: E402
 from online.sources import SOURCES, of_arxiv  # noqa: E402
 
 APP = 'Literature Search'
-VERSION = "1.03.0"
+VERSION = "1.04.0"
 HOST, PORT = '127.0.0.1', 8772
 WEB = Path(__file__).resolve().parent / 'web'
 RECEIVED = {'/favicon.ico': WEB / 'favicon.svg', '/web/suite-shell.css': ROOT / 'lib/charte/suite-shell.css', '/web/suite-shell.js': ROOT / 'lib/charte/suite-shell.js',
@@ -128,6 +130,15 @@ def here(library):
         return False
 
 
+def is_of(file, ident):
+    """This file still has the content that this document was read from."""
+    try:
+        with open(file, 'rb') as f:
+            return hashlib.file_digest(f, 'sha256').hexdigest().startswith(ident)
+    except (OSError, TypeError):
+        return False
+
+
 def unexpected(error):
     return f'An error of the program ({type(error).__name__}): please report it'
 
@@ -148,6 +159,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.aim()
         self.online = Online(self.index.held, self.index.holds)
         self.index.registered = self.crossref.known
+        self.trashed, self._bin = {}, threading.Lock()         # {what the page was told: the file that went to the trash}, for this session
         self.tickets, self.ticket_note = None, None
         try:
             if tickets.TEMPLATE.is_dir():       # the public copy has none: no Report
@@ -196,7 +208,7 @@ class Server(http.server.ThreadingHTTPServer):
     def start(self, _):
         notes = [text for text in (self.settings.note, self.ticket_note) if text]
         return {'version': VERSION, 'overview': self.index.overview(), 'starred': self.settings.starred, 'private': str(self.private),
-                'tickets': self.tickets is not None, 'notes': notes, 'services': self._told_services(), **self.progress(None)}
+                'tickets': self.tickets is not None, 'trash': trash.HERE, 'notes': notes, 'services': self._told_services(), **self.progress(None)}
 
     def progress(self, _):
         folders = self.index.folders()
@@ -307,6 +319,35 @@ class Server(http.server.ThreadingHTTPServer):
         if not isinstance(mark, str) or len(mark) > duplicates.LONGEST or not duplicates.MARK.fullmatch(mark) or not isinstance(on, bool):
             raise Refusal('Which documents?')
         self.settings.keep(mark, on)
+        return {}
+
+    def discard(self, given):
+        """A duplicate, this one of its places, to the trash of the computer: only while another file of its group is there. Both are looked at now: they are what
+        the page showed, whatever has changed on the disk since."""
+        ident, place = given.get('id'), given.get('place')
+        if not isinstance(ident, str) or not IDENTIFIER.fullmatch(ident) or not isinstance(place, str):
+            raise Refusal('Which file?')
+        with self._bin:                 # one after the other: two at once could take both copies
+            group = next((g['documents'] for g in self.index.duplicates()['groups'] if any(d['id'] == ident and place in d['places'] for d in g['documents'])), [])
+            file = self.index.file(ident, place)
+            why = ('This file is no longer there' if file is None else 'This file has changed: it stays' if not is_of(file, ident) else '' if any(
+                is_of(self.index.file(d['id'], p), d['id']) for d in group for p in d['places'] if (d['id'], p) != (ident, place)) else 'No other copy is there now: it stays')
+            if why:
+                self.update()
+                raise Refusal(why)
+            moved, key = trash.put(file), secrets.token_hex(8)
+            self.trashed[key] = moved
+        self.update()
+        return {'undo': key}
+
+    def restore(self, given):
+        """What went to the trash, where it was."""
+        moved = self.trashed.get(str(given.get('undo')))
+        if moved is None:
+            raise Refusal('Look in the trash of the computer')
+        trash.back(moved)
+        del self.trashed[given['undo']]
+        self.update()
         return {}
 
     def start_update(self, _):
@@ -500,7 +541,8 @@ def whole(value, least, most):
 READ = {'/api/start': Server.start, '/api/progress': Server.progress, '/api/search': Server.search, '/api/document': Server.document,
         '/api/bibtex': Server.bibtex, '/api/settings': Server.choices, '/api/references': Server.references, '/api/version': Server.version,
         '/api/folders': Server.look, '/api/duplicates': Server.duplicates, '/api/online': Server.told_online, '/api/fetched': Server.fetched}
-WRITE = {'/api/light': Server.light, '/api/open': Server.open, '/api/reveal': Server.reveal, '/api/star': Server.star, '/api/duplicates': Server.keep, '/api/update': Server.start_update,
+WRITE = {'/api/light': Server.light, '/api/open': Server.open, '/api/reveal': Server.reveal, '/api/star': Server.star, '/api/duplicates': Server.keep, '/api/trash': Server.discard,
+         '/api/restore': Server.restore, '/api/update': Server.start_update,
          '/api/stop': Server.stop_update, '/api/settings': Server.choices, '/api/references': Server.references, '/api/crossref': Server.complete, '/api/alive': Server.progress,
          '/api/online': Server.ask_online, '/api/fetch': Server.fetch, '/api/fetch/stop': Server.stop_fetch, '/api/online/bibtex': Server.online_bibtex, '/api/online/open': Server.open_online}
 
@@ -547,7 +589,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         self.server.seen = time.monotonic()
         try:
             reply = {'ok': True, **action(self.server, given)}
-        except (Refusal, Refused, SettingsError) as refusal:
+        except (Refusal, Refused, SettingsError, trash.NoTrash) as refusal:
             reply = {'ok': False, 'message': str(refusal)}
         except Damaged:
             self.server.start_update(None)

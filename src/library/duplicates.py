@@ -1,4 +1,4 @@
-"""The documents that are there more than once: one file in several places, or two files of one paper. Nothing is deleted here: it is for the user, in the folder.
+"""The documents that are there more than once: one file in several places, or two files of one paper. Nothing is deleted here: the user chooses, in the page or in the folder.
 
 `pairs` finds the files of one paper, at the end of an update (table `twin`); `groups` puts them together with the files in several places, for the page and
 the command.

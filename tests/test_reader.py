@@ -689,6 +689,7 @@ def drive(url, only):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=str(BROWSER), args=['--no-first-run'])
         context = browser.new_context(viewport={'width': 1366, 'height': 768}, permissions=['clipboard-read', 'clipboard-write'], color_scheme='light')
+        context.add_init_script("try { localStorage.getItem('bibliography.suite-side') || localStorage.setItem('bibliography.suite-side', 'open'); } catch (e) { /* about:blank */ }")        # the column unfolded
         page = context.new_page()
         page.set_default_timeout(6000)
         said = []

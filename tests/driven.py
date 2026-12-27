@@ -46,16 +46,14 @@ class Page:
         self.view('search')
         for _ in range(2):                                  # the words, then the filters
             self.keys.press('Escape')
-        self.page.mouse.move(700, 600)                      # off the column
         self.at_home()
 
     def at_home(self):
         self.find('#stage[data-view=home]').wait_for()
 
     def side(self, entry):
-        """An entry of the column, which on the front page comes when the mouse is at the left edge."""
+        """An entry of the column."""
         self.settled()
-        self.page.mouse.move(4, 400)
         self.page.click(entry)
 
     def view(self, name):
@@ -74,11 +72,11 @@ class Page:
         """Every answer has come and is drawn."""
         self.page.evaluate('() => new Promise(done => { let still = 0; const look = () => { still = window.flying ? 0 : still + 1; still > 2 ? done() : requestAnimationFrame(look); }; look(); })')
 
-    def until_read(self, documents):
-        """The index is up to date and holds this many. (wait_for_function does not wait for a promise.)"""
+    def until_read(self, documents=None):
+        """The index is up to date, and holds this many. (wait_for_function does not wait for a promise.)"""
         for _ in range(300):
             now = self.page.evaluate("() => fetch('/api/start').then(r => r.json())")
-            if now['overview']['documents'] == documents and not now['progress']['running']:
+            if documents in (None, now['overview']['documents']) and not now['progress']['running']:
                 return
             self.page.wait_for_timeout(50)
         raise AssertionError((documents, now['overview']['documents'], now['progress']))
@@ -116,13 +114,17 @@ class Page:
         return self.page.evaluate('() => document.activeElement.id || document.activeElement.title')
 
 
-def drive(url, chosen):
+OPEN = "try { localStorage.getItem('bibliography.suite-side') || localStorage.setItem('bibliography.suite-side', 'open'); } catch (e) { /* about:blank */ }"       # the column unfolded, as a user leaves it
+
+
+def drive(url, chosen, *scripts):
     """Runs the steps chosen; one line of JSON for each: name, error or null."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=str(BROWSER), args=['--no-first-run'], ignore_default_args=['--hide-scrollbars'])
         context = browser.new_context(viewport={'width': 1366, 'height': 768}, permissions=['clipboard-read', 'clipboard-write'])
-        context.add_init_script(COUNT)
+        for script in (COUNT, *scripts):
+            context.add_init_script(script)
         page = context.new_page()
         page.set_default_timeout(6000)
         said = []
@@ -169,7 +171,8 @@ def told(file, place, chosen):
             pytest.skip(f'not here: {what}')
     assert small_library.SMALL == NOTES
     port, library = _free_port(), small_library.make(place / 'library')
-    env = {**os.environ, 'BIB_PRIVATE': str(place / 'private'), 'BIB_TICKETS': str(place / 'tickets'), 'BIB_LIBRARY': str(library), 'BIB_DOWNLOADS': str(place / 'Papers'), 'PYTHONDONTWRITEBYTECODE': '1'}
+    env = {**os.environ, 'BIB_PRIVATE': str(place / 'private'), 'BIB_TICKETS': str(place / 'tickets'), 'BIB_LIBRARY': str(library), 'BIB_DOWNLOADS': str(place / 'Papers'), 'XDG_DATA_HOME': str(place / 'share'),
+           'PYTHONDONTWRITEBYTECODE': '1'}
     url = f'http://127.0.0.1:{port}/'
     server = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tests/played_server.py'), '--port', str(port), '--no-window'],
                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
