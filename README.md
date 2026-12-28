@@ -3,6 +3,8 @@
 One search field over all your PDFs: the results come as you type, each with the pages where the words stand, and open there. When a
 paper is not here, the same words go to six open services, and the PDFs that are free come into your library.
 
+![A search: each document with the pages where the words stand](docs/screenshots/search.png)
+
 - **Your documents**: one folder or several, as untidy as they are. Titles, authors and years are read in the names of the files and in the
   documents. Nothing in your folders is written, moved or renamed, but for a duplicate that you put in the trash.
 - **Search**: accents, plurals, British or American spelling, compounds with or without hyphen make no difference. `"exact phrase"`, `-without`,
@@ -13,6 +15,15 @@ paper is not here, the same words go to six open services, and the PDFs that are
 - **References**: BibTeX in one form, from the document, your own `.bib` files, or Crossref.
 - **Online**: OpenAlex, Crossref, arXiv, HAL, DOAJ and theses.fr in one list, each paper once. No account, no key. Google Scholar and the publishers'
   own sites open in your browser, with your accounts: they do not let programs ask.
+
+| | |
+|---|---|
+| ![The reader](docs/screenshots/reader.png) | ![Every document in one table](docs/screenshots/library.png) |
+| Reader: the words lit, the pages found at the left | Library: every document in one table |
+| ![Duplicates](docs/screenshots/duplicates.png) | ![Papers online](docs/screenshots/online.png) |
+| Duplicates: the same file, or the same paper | Online: six open services in one list |
+
+The library of these pictures is made up: its titles, authors and texts are invented. The papers online are real.
 
 ## Start
 
