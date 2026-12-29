@@ -1,4 +1,4 @@
-/* A document chosen: its first page, what is known of it, every passage found, its places. B.card(host, {folder, star, starred, close})
+/* A document chosen: its first page, what is known of it, every passage found, its places. B.card(host, {folder, star, starred, moved, close})
    show(d, query) draws at once what the list knows, then the rest when it comes; hide(). `close()` gives what closes it, or null. */
 'use strict';
 (function () {
@@ -13,7 +13,7 @@
     return a;
   };
 
-  B.card = (host, {folder, star, starred, close}) => {
+  B.card = (host, {folder, star, starred, moved, close}) => {
     let now = null, asked = 0, words = '';
 
     const facts = d => {
@@ -59,7 +59,7 @@
         const row = B.el('div', 'way');
         row.title = place.replace('//', '/');
         for (const path of B.steps(place)) row.append(B.button('', `Only ${path.replace('//', '/')}`, () => folder(path), B.folder(path.split('/').pop())), B.el('span', 'dim', '›'));
-        row.append(B.el('span', 'file', place.split('/').pop()));
+        row.append(B.el('span', 'file', place.split('/').pop()), B.button('sign pen', 'Rename this file', () => B.rename({id: d.id, place}, moved), B.sign('pen', 15)));
         box.append(row);
       }
       return [B.el('h3', '', d.places.length > 1 ? `${d.places.length} places` : 'Place'), box];

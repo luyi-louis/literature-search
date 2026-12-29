@@ -2,7 +2,7 @@
 
 pytest starts the server, with made-up documents and played services (played_server.py); the file of tests, run again by the interpreter
 that has Playwright, drives Brave and says what happened, step by step. Each step is one test. Without that interpreter or that browser
-everything is skipped, and says why. What would open a window on this computer (/api/open, /api/reveal) is answered by the driver.
+everything is skipped, and says why. What would open a window on this computer (/api/open, /api/reveal, /api/listing/reveal) is answered by the driver.
 """
 import json
 import os
@@ -130,7 +130,7 @@ def drive(url, chosen, *scripts):
         said = []
         page.on('pageerror', lambda e: said.append(f'page: {e}'))
         page.on('console', lambda m: said.append(f'{m.type}: {m.text}') if m.type in ('error', 'warning') else None)
-        for address in ('**/api/open', '**/api/reveal'):
+        for address in ('**/api/open', '**/api/reveal', '**/api/listing/reveal'):
             context.route(address, lambda route: route.fulfill(json={'ok': True}))
         page.goto(url)
         for name, act in STEPS.items():

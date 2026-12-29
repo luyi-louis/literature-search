@@ -178,6 +178,21 @@ h3 { font-size: 12px; line-height: 17px; font-weight: 600; color: var(--dim); }
 .copied-to .bin:is(:hover, :focus-visible) { color: var(--off); }
 .tie { margin-top: 6px; color: var(--accent); font-size: 13px; }
 
+/* ---- the names ---- */
+.naming { display: grid; grid-template-columns: 9ch minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.naming label { display: grid; gap: 2px; font-size: 12px; }
+.naming :is(.title, .made) { grid-column: 1 / -1; }
+.naming :is(input, textarea) { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: 14px/19px var(--font); padding: 5px 8px; }
+.naming textarea { display: block; resize: vertical; }
+.naming .doubt :is(input, textarea) { border-color: var(--warn); }
+.naming .doubt .dim { color: var(--warn); }
+.made { min-height: 38px; font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
+.twice .naming + .acts { margin: 10px 0; }
+.twice .card > .first { display: block; margin-top: 12px; }
+.way .pen { display: inline-grid; min-width: 22px; height: 18px; vertical-align: middle; }
+.rename { width: min(640px, 92vw); }
+.rename .former { margin-bottom: 12px; font-size: 13px; overflow-wrap: anywhere; }
+
 /* ---- a folder, chosen ---- */
 .chooser { width: min(680px, 92vw); }
 .chooser .choose { margin-top: 10px; }
@@ -190,3 +205,17 @@ h3 { font-size: 12px; line-height: 17px; font-weight: 600; color: var(--dim); }
 .settings .bib [class^="sign-"] { color: var(--dim); }
 .settings .why { color: var(--off); font-size: 13px; margin-top: 4px; }
 .settings .choose + .why.said { color: var(--text); }
+
+/* ---- the list of the library, and a disk beside it ---- */
+.listing { width: min(620px, 92vw); }
+.listing.wide { width: min(900px, 92vw); max-width: 92vw; }
+.listing p { margin: 10px 0 0; font-size: 13px; }
+.beside { height: auto; max-height: 50vh; margin-top: 14px; font-size: 13px; }
+.beside .row { display: grid; grid-template-columns: 62px 78px 62px 86px 1fr; gap: 10px; padding: 3px 12px; align-items: center; }
+.beside .row + .row { border-top: 1px solid var(--line); }
+.beside .heads { position: sticky; top: 0; background: var(--panel); color: var(--dim); }
+.beside .number { text-align: right; font-variant-numeric: tabular-nums; }
+.two .bib + .bib { margin-top: 8px; }
+.two .dim { flex: none; width: 56px; text-align: right; }
+.two + .chip { margin: 8px 0 0 62px; }
+.listing .chip:disabled { opacity: .4; cursor: default; }

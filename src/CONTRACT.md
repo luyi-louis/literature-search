@@ -12,6 +12,10 @@ thesis, other; from the folder's name (`…_Articles`, `…_Books`, `…_Courses
 Also « Zhang et al. - 2018 - Title » (Zotero, Mendeley). `telling(name)`: whether a name says something of its document (« 1-s2.0-S0030…-main », « document(3) » do not): when not, the title, the
 authors and the year shown are those that the document prints.
 
+`naming.py`: the name of the library, « (2018, Zhang, ACP) Title.pdf »; « s.d. », « s.a. », « s.i. » for a year, an author, a venue that nobody knows; a month may follow the year (2018-10). `follows(name)`;
+`file_name(fields)`: signs that Windows refuses taken off, 240 bytes at most; `propose(path, place)`: what the PDF says (its data, the largest letters of its first page, its DOI, its heading, the line under the
+title read in two ways) beside what its former name says. `sure` when two witnesses agree for each part and none says otherwise, else `check` with what is to be looked at. Nothing is written here, nothing asked of a service.
+
 `index.py`: `Index(private_dir, library_dir, left_out, others)`, a SQLite file `private/index.sqlite3` (WAL).
 - `update(progress=None, stop=None) -> Report(added, changed, removed, moved, unreadable, no_text, seconds, stopped)`. Compares path, size, mtime with what is known; only what
   changed is read. A file moved, renamed or copied (its SHA-256 says so) keeps its text and its identifier; so does one whose date alone changed, and one changed where it is keeps
@@ -47,14 +51,22 @@ authors and the year shown are those that the document prints.
   note says what is missing or what disagrees.
 - `overview()`: counts by kind, folder, year, without text, unreadable, in several places; date of the last update.
 
+`listing.py`: every file of a folder, whatever its kind, and what a disk holds that is not among them. Both are only read; hidden files, those of a system and links are left aside.
+- `whole(folders) -> (root, parts)`: the folder that holds all those of the library, with what stands beside them; these alone when it is the home folder or above.
+- `make(root, parts, before, told, stop, sizes)`: `{schema: "literature-search/list/1", made, folder, parts, files, size, folders: [{path, files, size}], closed: [{path, why}], list: [{path, size, modified, sha256 | why}]}`; paths from `folder`,
+  with `/`; `modified` in UTC, to the microsecond. What `before` has with the same size and date is not read again. A part that is not there is refused: its files would be missing without a word. With `sizes`, only the files of one of these sizes are read, one at a time.
+- `compare(list, disk, told, stop)`: one inside the other is refused (`distinct`); each file of the disk is `same` (its SHA-256 is in the list, `at`), `twice` (that of another file of the disk, which is new), `name` (a file of this name, 20 letters or more, with another content), `new`, `empty` or
+  `unread`. Only a file with the size of another one is read, one at a time. `folders`: the fewest lines that say it all; a folder whose files are all there, or all new, is one line.
+- `tree`, `told`: these two as a text; `packed`: as JSON, one file a line; `write`, `kept`: a file written whole, or read.
+
 `apart.py`: the same `Index`, whose `update` runs in a process of its own, for the server: Python runs one thread at a time, and in the server's process a long book being mended
 held a search back for seconds. It stops with the program that started it, even killed.
 
 ### For other programs
 
-`./literature-search.sh search "…" --json | duplicates ["…"] --json | bibtex <which> … | open <which> --page n | file <which> | show <which> | overview | update` (`src/library/__main__.py`): on the library and the
+`./literature-search.sh search "…" --json | duplicates ["…"] --json | names ["…"] --json | rename <which> [--year --author --venue --title --place] | bibtex <which> … | open <which> --page n | file <which> | show <which> | overview | update` (`src/library/__main__.py`): on the library and the
 folders chosen in the application, the window open or not. `<which>`: an identifier or a DOI. JSON on the output, a sentence on the error output and code 1 when nothing is found.
-It writes nothing but `update`. The addresses of the server below serve its own page; they answer a program too while the window is open, never another site.
+It writes nothing but `update`, and `rename`: the file under its new name, in its folder, and the line of `renamed.jsonl` that keeps the former one. The addresses of the server below serve its own page; they answer a program too while the window is open, never another site.
 These names and these shapes stay: another program may count on them; what is added is added beside.
 
 Speed wanted on the real library, on this machine: a search under 150 ms, during an update too; an update with nothing new under 2 s. A word begun by one or two letters among other
@@ -127,6 +139,9 @@ DOCUMENT, in `search`:
 `mark`: the documents of the group and in how many places; a group that is kept is told again when a document or a place comes to it, one that comes after another left included.
 `places` are here the files that are there now: a link is the file it leads to, and what is on a disk that is away, or was deleted since the last update, is no copy.
 
+`unnamed(query='')`: `[(identifier, place, kind, file)]`, the files whose name is not that of `naming.py`, the last arrived first. Left aside: what is below a folder that has a bracket itself, « (Bexfield, 2004) A treatise »,
+whose name it completes, and below a folder that holds a `.tex` file, which calls its figures by their names.
+
 `document(id, query='')`: the same keys, `passages` being every page that matches, in page order, and besides:
 `"doi": "10.1109/…" | null, "pdf_title": … | null, "pdf_authors": … | null` (the PDF's own data), `"modified": "2024-05-02"`; what the first pages confirm: `"own_title"` (null when the title shown says
 as much), `"own_authors"`, `"own_year"` (null unless it contradicts the year shown); `"same": [{"id", "title", "authors", "venue", "year", "path"}, …]`, the documents perhaps the same. None when the
@@ -187,7 +202,12 @@ Host checked, POST only from the page itself, strict content policy, one instanc
 | `POST /api/open` `{id, page}` | the PDF in the system's viewer (at the page with Evince, Okular, Xreader, Atril) |
 | `POST /api/reveal` `{id, place}` | its folder in the file manager; `place`: one of its `places`, as they are given; anything else is refused |
 | `GET /api/duplicates?q=&which=`; `POST /api/duplicates` `{mark, keep}` | what is there more than once; a group left as it is, or told again |
+| `GET /api/names?q=&state=` → `{files: [{id, place, kind, proposal}], counts: {sure, check}, left}` | the files that have not their name; `state`: `sure`, `check`; `proposal`: `{state, year, author, venue, title, why, doi, name}`, with `refused` when that name cannot be had; null until the PDF is read, `left` of them: asked again |
+| `GET /api/name?id=&place=` → `{file, proposal}` | the same for any file |
+| `POST /api/rename` `{files: [{id, place, year, author, venue, title}], look}` → `{undo, done, name, refused: [{place, why}]}`; `POST /api/unname` `{undo}` | each file under the name that its parts make, in its own folder, and back during the same session. Refused, and the file stays, when its content is no longer the one of the index or when another file has that name; the others are done. `look`: the name of the first one, nothing done. Each change is a line of `private/renamed.jsonl`: `{when, was, now}` |
 | `POST /api/trash` `{id, place}` → `{undo}`; `POST /api/restore` `{undo}` | a duplicate, this one of its `places`, to the trash of the computer, and back during the same session. Refused, and the file stays, unless its content is still the one of the index and another file of its group is there now (read again, both). `trash` in `/api/start`: this computer has one known here (Linux so far) |
+| `GET /api/listing` → `{now: {running, what, stage, done, total, report, error}, folder, to}`; `POST /api/listing` `{folder}` or `{disk, folder}`; `/api/listing/stop` | the list of the whole library (or of `folder`) written in the Downloads, two files; or what `disk` holds that the whole library, listed again first, or `folder` has not; one at a time, in bytes. The last list of the whole library is kept in `private/list.json` |
+| `POST /api/listing/save` → `{written}`, `/api/listing/reveal` | the last comparison in two files, in the Downloads; the folder of what was written last |
 | `POST /api/light` `{q, text}` | `{lit, best}`: the words of the query in the text of a page; 256 kB at most |
 | `GET /web/pdf.min.js`, `pdf.worker.min.js`, `FoxitSymbol.pfb`, `FoxitDingbats.pfb` | the received copies of `lib/pdfjs`, with the content policy: a worker's is that of its own answer |
 | `POST /api/star` `{id, on}` | the starred identifiers |
@@ -214,7 +234,7 @@ The PDFs fetched go to `Papers` in the user's Downloads (`BIB_DOWNLOADS`) until 
 ## The page (`src/interface/web/`)
 
 At the start, one field beside the column, which is always there: a strip of signs, or unfolded, as it was left. At the first letter the field goes up and the results come. A fault is said under the field.
-Column of the suite at the left (`lib/charte`): Search, Library, Duplicates, Online; Report, Help, Settings at the foot; its own search field hidden, the page's is the search. The field is focused at the start and by `/`; results as typed. Filters are the facets
+Column of the suite at the left (`lib/charte`): Search, Library, Duplicates, Names, Online; Report, Help, Settings at the foot; its own search field hidden, the page's is the search. The field is focused at the start and by `/`; results as typed. Filters are the facets
 themselves: chips with their counts. A result: a sign for its kind, the title, authors, venue, year; the numbers of the pages where the words stand, the best in bold: a click opens the reader there. Their text is in the card only.
 Keys: ↑ ↓ among the results from anywhere in the page, Enter opens the one chosen (Ctrl+Enter in the system's viewer), → goes into its pages and ← comes back, a letter goes in the field; Escape closes the card
 of the table, then empties the field, then takes the filters off. A button pressed with the mouse does not take the focus. What is opened from the list is the one chosen.
@@ -231,11 +251,21 @@ filtered like the search, with counts, and the lists that need his eye (without 
 A line above the list says what stands in the way (library not there, a reading stopped halfway, a fault), with the button that mends it; what is known can still be searched.
 Fast on 2,275 documents: only the rows in view are in the page. Both themes. 1366 × 768 without a horizontal scroll.
 
+### The list, and two folders compared (`listing.js`)
+
+In `Library` only: `Export` (the folder listed, how far it is, where the two files are) and `Compare`: the files of one folder that are not in another, both chosen, the library proposed for the second, `⇅` the other way round; counts, then one line a folder; `Save` writes it whole. Closing the window of the progress stops the work. Nothing is copied.
+
 ### Duplicates (`duplicates.js`)
 
 The same field filters them. One line a group: `× 3`, one file in three places; `≈ 2`, two files of one paper, perhaps; what the copies take. At its side its documents, first page under first page, with what says that they are the same
 and each place, whose folder opens. The bin at the end of a place puts this file in the computer's trash, and `Undo` brings it back; the last file of a group never goes (`trash.py`: a file is moved whole on its own disk, never deleted, copied or written over). When the window comes back from the file manager, the index is brought up to date, and what was deleted there leaves the list. `Keep all`: no longer told, but under `Kept`.
 A reading that brings a document already there says so (`1 there twice`).
+
+### Names (`names.js`)
+
+The files that have not the name of the library: the name proposed above the one each has, a green tick or what is to be checked; at the side the four parts, the name they make as they are typed, and the first page.
+`Rename`, or Enter in a part, renames and goes to the next one, in the same part; `Undo` gives the former name back. `Rename the n` is there under `Sure` only: what is renamed is what is shown. What is typed stays while the index moves.
+The pen at the end of a place, in the card of any document, opens the same four parts in a dialog (`B.rename`). The file is moved in its own folder by one call of the system, never copied nor written over (`renaming.py`).
 
 ### Online (`online.js`)
 

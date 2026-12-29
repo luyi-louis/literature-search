@@ -4,10 +4,14 @@
     ./literature-search.sh bibtex <which> …                                                            their references, in the one form
     ./literature-search.sh open <which> [--page 12]                                                    the PDF in the computer's viewer
     ./literature-search.sh duplicates ["raman gain"] [--json]                                          what is there more than once
+    ./literature-search.sh names ["raman gain"] [--json]                                               the files that have not the name of the library, and the one proposed
+    ./literature-search.sh rename <which> [--year …] [--author …] [--venue …] [--title …] [--place …]  that name given to the file, in its folder; what is not said is what is proposed
+    ./literature-search.sh export [folder] [--to folder]                                               the list of the whole library, every kind of file: its tree in .txt, with the SHA-256 in .json
+    ./literature-search.sh compare <disk> [folder] [--json]                                            what a disk, or a folder, holds that the library, or this other folder, has not
     ./literature-search.sh file <which> | show <which> [query] | overview | update
 
-<which>: the identifier a search gives, or a DOI. search --json, duplicates --json, show and overview answer in JSON (shapes: ../CONTRACT.md); what is not found is said on the
-error output, and the code is then 1. Nothing is written but by update, nothing goes to the network. Without the script: PYTHONPATH=src python3 -B -m library …
+<which>: the identifier a search gives, or a DOI. search, duplicates and compare with --json, show and overview answer in JSON (shapes: ../CONTRACT.md); what is not found is said on the
+error output, and the code is then 1. Nothing is written but by update, rename (kept in private/renamed.jsonl), export and compare (private/list.json), nothing goes to the network. Without the script: PYTHONPATH=src python3 -B -m library …
 
 The library and the folders left out are those chosen in the application (private/settings.json); BIB_PRIVATE moves the index, BIB_LIBRARY the library before one is chosen.
 """
@@ -17,10 +21,10 @@ import json
 from pathlib import Path
 import sys
 
-from interface import crossref, documents, places
+from interface import crossref, documents, listings, places, renaming
 from interface.settings import Settings, library_folder, private_folder
 
-from . import bibtex
+from . import bibtex, listing
 from .index import Busy, Damaged, Index, NoLibrary, NoPoppler
 
 
@@ -43,6 +47,20 @@ def asked():
     twice = actions.add_parser('duplicates', help='what is there more than once')
     twice.add_argument('query', nargs='?', default='')
     twice.add_argument('--json', action='store_true')
+    unnamed = actions.add_parser('names', help='the files that have not the name of the library')
+    unnamed.add_argument('query', nargs='?', default='')
+    unnamed.add_argument('--json', action='store_true')
+    named = actions.add_parser('rename', help='the name of the library given to a file')
+    named.add_argument('which', help='an identifier or a DOI')
+    for part in ('year', 'author', 'venue', 'title', 'place'):
+        named.add_argument(f'--{part}')
+    whole = actions.add_parser('export', help='the list of the whole library: its tree, the size and the SHA-256 of each file')
+    whole.add_argument('folder', nargs='?', type=Path)
+    whole.add_argument('--to', type=Path, help='the Downloads, if not said')
+    beside = actions.add_parser('compare', help='what a disk, or a folder, holds that the library, or another folder, has not')
+    beside.add_argument('disk', type=Path)
+    beside.add_argument('folder', nargs='?', type=Path, help='the whole library, if not said')
+    beside.add_argument('--json', action='store_true')
     actions.add_parser('overview', help='the counts')
     actions.add_parser('update', help='read what is new')
     return parser.parse_args()
@@ -84,9 +102,61 @@ def duplicates(index, options, kept):
                 print(f"              {place.replace('//', '/')}")
 
 
+def names(index, options):
+    readings, files, told = renaming.Readings(), index.unnamed(options.query), []
+    for ident, place, kind, path in files:
+        readings.told(path, place)                          # all asked, two read at a time
+    for ident, place, kind, path in files:
+        told.append({'id': ident, 'place': place, 'kind': kind, 'proposal': readings.now(path, place)})
+    if options.json:
+        print(json.dumps(told, ensure_ascii=False, indent=1))
+        return
+    print(f"{len(told)} files: {sum(f['proposal']['state'] == 'sure' for f in told)} sure")
+    for f in told:
+        row = f['proposal']
+        print(f"\n{f['id']}  {f['place'].replace('//', '/')}\n   {'sure ' if row['state'] == 'sure' else 'check'}      {row['name']}" + (f"\n              {row['why']}" if row['why'] else ''))
+
+
+def rename(index, options, which):
+    path = index.file(which, options.place) or sys.exit('This document is no longer in its place')
+    given = {k: getattr(options, k) for k in ('year', 'author', 'venue', 'title')}
+    try:
+        if None in given.values():
+            given = renaming.Readings().now(path, options.place or path.name) | {k: v for k, v in given.items() if v is not None}
+        new = renaming.new_name(path, given)
+        renaming.move(path, new, index.place)
+    except renaming.Unnamed as reason:
+        sys.exit(str(reason))
+    print(new)
+    update(index)
+
+
+def listed(options, folders):
+    """export and compare: the same as in the page, done here."""
+    def progress(stage, done, total):
+        if sys.stderr.isatty() and stage.endswith('read') and (done == total or done - progress.said > 1 << 27):
+            progress.said = done
+            print(f'\r{listing.size(done)} / {listing.size(total)}   ', end='\n' * (done == total), file=sys.stderr, flush=True)
+    progress.said = 0
+    lists = listings.Listings(private_folder(), lambda: folders)
+    try:
+        if options.action == 'compare':
+            lists.compare(options.disk, options.folder, progress)
+            print(listing.packed(lists.compared) if options.json else listing.told(lists.compared, every=False), end='')
+        else:
+            made = lists.export(options.folder, progress, options.to)
+            print(f"{made['folder']}: {listing.many(made['files'], 'file')}, {listing.many(made['folders'], 'folder')}, {listing.size(made['size'])}" + f", {made['unread']} not read" * bool(made['unread']), *made['written'], sep='\n')
+    except listing.Missing as reason:
+        sys.exit(str(reason))
+    except OSError as error:
+        sys.exit(f'{error.filename} cannot be written ({error.strerror})')
+
+
 def main():
     options = asked()
     chosen = Settings(private_folder(), library_folder())
+    if options.action in ('export', 'compare'):
+        return listed(options, chosen.folders())
     index = Index(private_folder(), chosen.library, chosen.left_out, chosen.others + places.besides(chosen.folders(), chosen.downloads))
     index.own.paths, index.registered = [Path(p) for p in chosen.references], crossref.Crossref(private_folder() / 'crossref').known
 
@@ -98,6 +168,10 @@ def main():
         search(index, options)
     elif options.action == 'duplicates':
         duplicates(index, options, chosen.kept)
+    elif options.action == 'names':
+        names(index, options)
+    elif options.action == 'rename':
+        rename(index, options, called(options.which))
     elif options.action == 'overview':
         print(json.dumps(index.overview(), ensure_ascii=False, indent=1))
     elif options.action == 'show':

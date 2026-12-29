@@ -84,3 +84,39 @@ def test_asking_writes_nothing(ask):
     for words in (('search', 'zoetrope'), ('duplicates',), ('bibtex', '10.1000/made.up.1'), ('overview',)):
         assert ask(*words).returncode == 0
     assert state() == before
+
+
+def test_names_then_rename(ask):
+    was = ask.place / 'library/Top_B/lesson.pdf'
+    content = was.read_bytes()
+    assert ask('update').returncode == 0
+    told = json.loads(ask('names', '--json').stdout)
+    (file,) = [f for f in told if f['place'].endswith('lesson.pdf')]
+    assert ARTICLE not in [f['place'] for f in told] and 'lesson.pdf' in ask('names').stdout
+    refused = ask('rename', file['id'], '--year', '07', '--title', 'Lanterns')
+    assert refused.returncode == 1 and 'four figures' in refused.stderr and was.exists()
+    done = ask('rename', file['id'], '--year', '2007', '--author', 'Bly', '--venue', 'ENSSAT', '--title', 'Lanterns: a lesson')
+    now = was.with_name('(2007, Bly, ENSSAT) Lanterns - a lesson.pdf')
+    assert done.returncode == 0 and str(now) in done.stdout and now.read_bytes() == content and not was.exists()
+    assert not [f for f in json.loads(ask('names', '--json').stdout) if f['id'] == file['id']]
+    now.rename(was)
+    ask('update')
+
+
+def test_the_list_of_all_then_a_disk_beside_it(ask, tmp_path):
+    r = ask('export', '--to', str(tmp_path))
+    assert r.returncode == 0 and r.stdout.startswith(f"{ask.place / 'library'}: 2 files, 4 folders, ")
+    (packed,), (text,) = tmp_path.glob('*.json'), tmp_path.glob('*.txt')
+    assert [f['path'] for f in json.loads(packed.read_text())['list']] == [ARTICLE, 'Top_B/lesson.pdf'] and 'lesson.pdf' in text.read_text()
+    disk = tmp_path / 'disk'
+    disk.mkdir()
+    (disk / 'again.pdf').write_bytes((ask.place / 'library/Top_B/lesson.pdf').read_bytes())
+    (disk / 'late.mp3').write_text('late')
+    told = ask('compare', str(disk))
+    assert told.returncode == 0 and 'Already there                     1' in told.stdout and 'New                               1' in told.stdout
+    assert {f['path']: f['state'] for f in json.loads(ask('compare', str(disk), '--json').stdout)['list']} == {'again.pdf': 'same', 'late.mp3': 'new'}
+    other = json.loads(ask('compare', str(ask.place / 'library'), str(disk), '--json').stdout)
+    assert {f['path']: f['state'] for f in other['list']} == {ARTICLE: 'new', 'Top_B/lesson.pdf': 'same'} and other['folder'] == str(disk)
+    for words, why in ((('compare', str(tmp_path / 'away')), 'is not there'), (('export', '--to', str(tmp_path / 'away')), 'cannot be written')):
+        r = ask(*words)
+        assert r.returncode == 1 and r.stdout == '' and why in r.stderr

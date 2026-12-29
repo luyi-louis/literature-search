@@ -22,7 +22,7 @@ import time
 import unicodedata
 import zlib
 
-from . import bibtex, duplicates, light, names, pdf, search
+from . import bibtex, duplicates, light, names, naming, pdf, search
 from .letters import folded, indexed
 
 try:
@@ -285,6 +285,39 @@ class Index:
             if full.is_file() and os.access(full, os.R_OK) and self._inside(full):
                 return full
         return None
+
+    def unnamed(self, query=''):
+        """[(identifier, place, kind, file)] of the files, of the documents that the words find, whose name is not « (2018, Zhang, ACP) Title.pdf », the last arrived first. Left aside: those of a folder that has
+        itself such a bracket, « (Bexfield, 2004) A treatise », whose name they complete, and those below a folder that holds a .tex file, which calls its figures by their names."""
+        with self._reading() as db:
+            rows = db.execute('SELECT number, id, path, kind FROM file JOIN document ON document = number WHERE NOT hidden').fetchall() if db else []
+            asked = search.matching(db, query, db.documents()) if db and query.strip() else None
+        apart, found = {}, []
+
+        def aside(folder, root):
+            """Is this folder, or one above it in the library, one of those?"""
+            if folder not in apart:
+                try:
+                    with os.scandir(self._at(root + folder)) as entries:
+                        drawn = any(e.name.lower().endswith(b'.tex') for e in entries)
+                except OSError:
+                    drawn = False
+                above, cut, name = folder.rpartition(b'/')
+                apart[folder] = drawn or bool(names.BRACKET.match(names.tidy(shown(name)))) or bool(cut or folder) and aside(above, root)
+            return apart[folder]
+        by = defaultdict(list)
+        for number, id, path, kind in rows:
+            if (asked is None or number in asked) and not naming.follows(shown(path).rpartition('/')[2]):
+                by[_root(path)].append((id, path, kind))
+        for root, some in by.items():
+            apart.clear()
+            for id, path, kind in some:
+                if not aside(path[len(root):].rpartition(b'/')[0], root):
+                    try:
+                        found.append((os.lstat(self._at(path)).st_ctime_ns, id, shown(path), kind, Path(os.fsdecode(self._at(path)))))
+                    except OSError:                         # gone, or named since the last update
+                        pass
+        return [f[1:] for f in sorted(found, key=lambda f: (-f[0], f[2]))]
 
     def folders(self):
         return [folder for folder in (self.library, *self.others) if folder]

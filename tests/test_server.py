@@ -1243,3 +1243,107 @@ def test_odd_questions(online, capsys):
         assert not online.post('/api/online', **wrong)['ok'], wrong
     assert not online.get('/api/online', q='gain', seen='x')['ok'] and online.post('/api/fetch/stop')['ok'] and not online.post('/api/fetch')['ok']
     assert online.services.asked == [] and capsys.readouterr().err == ''
+
+
+# ---- the name of the library given to a file ----------------------------------------------------------------------------------------
+
+PAPER = {'title': 'Quiet lines for slow rivers', 'subject': '2023 Conference;10.1109/OECC00000.2023.10000001'}
+NAMED = '(2023, Oldenbrook, OECC) Quiet lines for slow rivers.pdf'
+
+
+def unnamed(fresh, name='B___Two/download.pdf', lines=('Quiet lines for slow rivers', 'Mira Oldenbrook'), **more):
+    """A paper that has not its name, read by the index."""
+    path = small.tinypdf.write(fresh.server.index.library / name, ['\n'.join(lines)], **{**PAPER, **more})
+    fresh.server.update()
+    fresh.settled()
+    return path
+
+
+def names(fresh, **given):
+    for _ in range(500):
+        told = fresh.get('/api/names', **given)
+        if not told['left']:
+            return told
+        time.sleep(0.02)
+    raise AssertionError(told)
+
+
+def test_a_file_takes_its_name_and_its_former_one_again(fresh):
+    was = unnamed(fresh)
+    content, date = was.read_bytes(), was.stat().st_mtime_ns
+    told = names(fresh)
+    (file,) = told['files']
+    assert (file['place'], file['proposal']['name'], file['proposal']['state'], told['counts']) == ('B___Two/download.pdf', NAMED, 'sure', {'sure': 1, 'check': 0}), 'those that have their name are not told'
+    assert names(fresh, q='rivers')['files'] and names(fresh, q='title:rivers')['files'] and not names(fresh, q='volcano')['files'] and not names(fresh, state='check')['files']
+    one = {'id': file['id'], 'place': file['place'], **{k: file['proposal'][k] for k in ('year', 'author', 'venue', 'title')}}
+    assert fresh.post('/api/rename', files=[one], look=True) == {'ok': True, 'name': NAMED} and was.exists()
+    done = fresh.post('/api/rename', files=[one])
+    now = was.with_name(NAMED)
+    assert (done['done'], done['name'], done['refused']) == (1, NAMED, []) and not was.exists() and now.read_bytes() == content and now.stat().st_mtime_ns == date
+    assert not names(fresh)['files'], 'before the index knows'
+    fresh.settled()
+    assert fresh.get('/api/document', id=file['id'])['document']['places'] == [f'B___Two/{NAMED}'], 'the same document, read no second time'
+    assert fresh.post('/api/unname', undo=done['undo']) == {'ok': True} and was.read_bytes() == content and not now.exists()
+    assert not fresh.post('/api/unname', undo=done['undo'])['ok']
+    log = [json.loads(line) for line in (fresh.server.private / 'renamed.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [(pathlib.Path(r['was']).name, pathlib.Path(r['now']).name) for r in log] == [('download.pdf', NAMED), (NAMED, 'download.pdf')]
+
+
+def test_what_cannot_be_renamed_stays_and_says_why(fresh):
+    was = unnamed(fresh)
+    ident = names(fresh)['files'][0]['id']
+    whole = {'id': ident, 'place': 'B___Two/download.pdf', 'year': '2023', 'author': 'Oldenbrook', 'venue': 'OECC', 'title': 'Quiet lines for slow rivers'}
+
+    def refused(why, **change):
+        told = fresh.post('/api/rename', files=[{**whole, **change}])
+        assert not told['ok'] and why in told['message'] and was.exists(), told
+    refused('title is needed', title=' ')
+    refused('four figures', year='23')
+    refused('no longer in its place', place='B___One/download.pdf')
+    refused('Which file?', id='../../etc')
+    refused('Which name?', author=['x'])
+    was.with_name(NAMED).write_bytes(b'mine')
+    refused('has this name')
+    assert was.with_name(NAMED).read_bytes() == b'mine'
+    was.with_name(NAMED).unlink()
+    was.write_bytes(was.read_bytes() + b'% more')
+    refused('has changed')
+    out = fresh.post('/api/rename', files=[{**whole, 'title': '../../outside'}], look=True)
+    assert out['name'] == '(2023, Oldenbrook, OECC) ..-..-outside.pdf', 'never out of its folder'
+    assert not fresh.post('/api/rename', files=[])['ok'] and not fresh.post('/api/rename')['ok']
+    assert not (fresh.server.private / 'renamed.jsonl').exists()
+
+
+def test_several_at_once_one_refused(fresh):
+    first, second = unnamed(fresh), unnamed(fresh, 'B___Two/another.pdf', ('Loud lines for slow rivers', 'Ann Bly'), title='Loud lines for slow rivers')
+    files = [{'id': f['id'], 'place': f['place'], **{k: f['proposal'][k] for k in ('year', 'author', 'venue', 'title')}} for f in names(fresh)['files']]
+    assert len(files) == 2
+    files.append({**files[0], 'place': 'B___Two/gone.pdf'})
+    done = fresh.post('/api/rename', files=files)
+    assert done['done'] == 2 and [r['place'] for r in done['refused']] == ['B___Two/gone.pdf'] and not first.exists() and not second.exists()
+    assert fresh.post('/api/unname', undo=done['undo'])['ok'] and first.exists() and second.exists()
+
+
+def test_a_former_name_taken_meanwhile_is_not_written_over(fresh):
+    was = unnamed(fresh)
+    f = names(fresh)['files'][0]
+    done = fresh.post('/api/rename', files=[{'id': f['id'], 'place': f['place'], **{k: f['proposal'][k] for k in ('year', 'author', 'venue', 'title')}}])
+    was.write_bytes(b'mine')
+    told = fresh.post('/api/unname', undo=done['undo'])
+    assert not told['ok'] and 'former name' in told['message'] and was.read_bytes() == b'mine' and was.with_name(NAMED).exists()
+
+
+def test_names_that_others_hold_are_left_aside(fresh):
+    unnamed(fresh, 'B___Two/Report/figures/curve.pdf', ('A curve',), title=None, subject=None)
+    unnamed(fresh, 'B___Two/(Bexfield, 2004) A treatise/chapter 2.pdf', ('A chapter',), title=None, subject=None)
+    assert [f['place'] for f in names(fresh)['files']] == ['B___Two/Report/figures/curve.pdf']
+    (fresh.server.index.library / 'B___Two/Report/report.tex').write_text('calls figures/curve.pdf')
+    assert names(fresh)['files'] == []
+
+
+def test_the_name_of_any_document(fresh):
+    was = unnamed(fresh)
+    ident = names(fresh)['files'][0]['id']
+    told = fresh.get('/api/name', id=ident, place='B___Two/download.pdf')
+    assert (told['file'], told['proposal']['name']) == ('download.pdf', NAMED) and was.exists()
+    assert not fresh.get('/api/name', id=ident, place='B___Two/elsewhere.pdf')['ok']

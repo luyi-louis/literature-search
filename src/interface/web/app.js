@@ -3,7 +3,7 @@
 (function () {
   const B = window.BIB, $ = id => document.getElementById(id), KEY = 'bibliography.theme';
   const VIEWS = {search: {label: 'Search', title: 'Search in the documents', sign: 'glass'}, library: {label: 'Library', title: 'Every document in one table', sign: 'shelf'},
-    duplicates: {label: 'Duplicates', title: 'What is there more than once', sign: 'pages'}, online: {label: 'Online', title: 'Search in the open services of the Internet', sign: 'globe'}};
+    duplicates: {label: 'Duplicates', title: 'What is there more than once', sign: 'pages'}, names: {label: 'Names', title: 'Files to be named as the library names them', sign: 'tag'}, online: {label: 'Online', title: 'Search in the open services of the Internet', sign: 'globe'}};
   let start = null, page = null, reader = null, shell = null, watch = null;       // watch: Settings, while it is open
 
   /* ---- settings: the folders of the library, those left out, that of the PDFs downloaded, the .bib files, the theme ---- */
@@ -120,7 +120,7 @@
       part('In a document', pairs([[code('← →'), 'Page before, page after'], [code('F3'), 'Next place found; Shift+F3, the one before'], [code('Ctrl+F'), 'Words in this document'], [code('Ctrl+wheel'), 'Larger, smaller; also Ctrl++, Ctrl+−'],
         [code('Ctrl+0'), 'Fit the width'], [code('Alt+←'), 'Back to where a link was'], [code('Ctrl+P'), 'The browser\'s viewer: print, save'], [code('Esc'), 'Back to the results']]))),
       column(
-      part('Signs', pairs(B.KINDS.map(([k, name]) => [B.sign(k), k === 'other' ? 'Its folder does not say its kind' : name]).concat([[code('× 3'), 'The same document in three places'], [code('≈ 2'), 'Perhaps the same as another document'], [B.sign('bin', 16), 'This file goes to the computer\'s trash; the others stay'], [code('★'), 'Starred']]))),
+      part('Signs', pairs(B.KINDS.map(([k, name]) => [B.sign(k), k === 'other' ? 'Its folder does not say its kind' : name]).concat([[code('× 3'), 'The same document in three places'], [code('≈ 2'), 'Perhaps the same as another document'], [B.sign('bin', 16), 'This file goes to the computer\'s trash; the others stay'], [B.sign('pen', 16), 'Renames this file: (year, first author, venue) Title; s.d., s.a., s.i. for one that nobody knows'], [code('★'), 'Starred']]))),
       part('Keys', pairs([[code('/'), 'The field'], [code('↑ ↓'), 'Next document'], [code('→'), 'Its other pages; ← comes back'], [code('Enter'), 'Open at the best page'], [code('Ctrl+Enter'), 'Open in the computer\'s viewer'], [code('Esc'), 'Close the card, empty the field, then the filters']]))),
     ], [['Close', null]], 'help');
   }
@@ -132,7 +132,7 @@
     if (!token || !T) return null;
     const report = T.mount({project: B.NAME, prefix: 'BIB', appVersion: start.version, transport: 'post', token: token.content, endpoint: '/tickets',
       offered: ['bug', 'suggestion'], storageKey: 'bibliography.ticket-draft', openFolder: true,
-      views: [...Object.entries(VIEWS).map(([value, v]) => ({value, label: v.label})), {value: 'reader', label: 'Document'}], view, context: () => ({view: view(), state: B.many(page.found(), view() === 'duplicates' ? 'duplicate' : 'document')})});
+      views: [...Object.entries(VIEWS).map(([value, v]) => ({value, label: v.label})), {value: 'reader', label: 'Document'}], view, context: () => ({view: view(), state: B.many(page.found(), {duplicates: 'duplicate', names: 'file'}[view()] || 'document')})});
     window.addEventListener('focus', () => report.refresh());
     return report;
   }

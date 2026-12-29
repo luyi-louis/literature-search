@@ -1,6 +1,6 @@
 /* The page: one field and nothing else, until something is typed; then the facets that filter, the documents found, the card of the one
    chosen. Search gives the pages where the words are; Library shows every document in one table; Duplicates (duplicates.js), what is there more
-   than once; Online (online.js), the papers that are not here. The same words in all, kept in the address with the filters.
+   than once; Names (names.js), the files to be named; Online (online.js), the papers that are not here. The same words in all, kept in the address with the filters.
    B.page(host, start) → {show(view), told(progress), view(), found(), busy(), onView(act)} */
 'use strict';
 (function () {
@@ -10,20 +10,20 @@
   const STATES = [['no_text', 'No text', 'Scans: found by their name only'], ['unreadable', 'Unreadable', 'Their text could not be read']];
   const COLUMNS = [['title', 'Title'], ['authors', 'Authors'], ['venue', 'Venue'], ['year', 'Year'], ['pages', 'Pages'], ['folder', 'Folder']];
   // what an address may ask; the rest of it is left out
-  const KNOWN = {view: /^(search|library|duplicates|online)$/, kind: /^(article|book|course|thesis|other)$/, from: /^(\d{1,4}|none)$/, to: /^\d{1,4}$/, state: /^(no_text|unreadable)$/, starred: /^1$/, sort: /^-?(title|authors|venue|year|pages|folder)$/};
+  const KNOWN = {view: /^(search|library|duplicates|names|online)$/, kind: /^(article|book|course|thesis|other)$/, from: /^(\d{1,4}|none)$/, to: /^\d{1,4}$/, state: /^(no_text|unreadable)$/, starred: /^1$/, sort: /^-?(title|authors|venue|year|pages|folder)$/};
   const MOST_FOLDERS = 60;                                 // of the row of folders: a manager of references makes one a document
   const HIT = 47, ROW = 31;                                // pixels: a document found, a line of the table (views.css)
 
   B.page = (host, start) => {
     let state = {...EMPTY}, answer = null, items = [], chosen = -1, starred = start.starred, overview = start.overview;
-    const table = () => state.view === 'library', far = () => state.view === 'online', twice = () => state.view === 'duplicates', apart = () => far() || twice(), filtered = () => FILTERS.some(k => state[k]), bare = () => !state.q.trim() && !filtered();
+    const table = () => state.view === 'library', far = () => state.view === 'online', twice = () => state.view === 'duplicates', naming = () => state.view === 'names', apart = () => far() || twice() || naming(), filtered = () => FILTERS.some(k => state[k]), bare = () => !state.q.trim() && !filtered();
     const unfiltered = () => set(Object.fromEntries(FILTERS.map(k => [k, ''])));
 
     /* ---- the parts of the page ---- */
     const field = B.el('div', 'field'), input = B.el('input'), total = B.el('span', 'total'), clear = B.button('sign clear', 'Empty (Esc)', () => { set({q: ''}); input.focus(); }, '×');
     const abroad = B.button('chip', 'These words in the open services of the Internet', () => seek(), B.sign('globe', 18), 'Online'), ask = B.button('chip strong', 'Send these words to the services (Enter)', () => seek(), 'Search');
     const drop = B.button('chip', 'Every kind, folder and year (Esc)', unfiltered, '× Filters'), sorts = B.el('div', 'sorts'), work = B.el('div', 'work'), line = B.el('div', 'line'), facets = B.el('div', 'facets'), notes = B.el('div', 'notes');
-    const body = B.el('div', 'body'), panel = B.el('div', 'panel results'), heads = B.el('div', 'entry heads'), hint = B.el('div', 'hint'), list = B.el('div', 'list'), aside = B.el('aside', 'panel card'), wide = B.el('div', 'wide'), away = B.el('div', 'online'), doubles = B.el('div', 'online twice');
+    const body = B.el('div', 'body'), panel = B.el('div', 'panel results'), heads = B.el('div', 'entry heads'), hint = B.el('div', 'hint'), list = B.el('div', 'list'), aside = B.el('aside', 'panel card'), wide = B.el('div', 'wide'), away = B.el('div', 'online'), doubles = B.el('div', 'online twice'), unnamed = B.el('div', 'online twice');
     input.type = 'text'; input.id = 'q'; input.placeholder = 'Search'; input.autocomplete = 'off'; input.spellcheck = false; input.maxLength = 500;
     for (const [k, v] of Object.entries({role: 'combobox', 'aria-label': 'Search', 'aria-expanded': 'true', 'aria-controls': 'found', 'aria-autocomplete': 'list'})) input.setAttribute(k, v);
     total.setAttribute('role', 'status');
@@ -31,12 +31,14 @@
     for (const [k, v] of Object.entries({role: 'grid', 'aria-label': 'Documents'})) list.setAttribute(k, v);
     aside.setAttribute('aria-label', 'Document');
     field.append(B.sign('glass'), input, total, clear);
-    line.append(field, ask, drop, sorts, abroad, work);
+    const lists = B.el('div', 'group');
+    lists.append(B.button('chip', 'The list of the whole library in a file: its tree, the size and the SHA-256 of each file', B.exported, 'Export'), B.button('chip', 'What a disk, or a folder, holds that the library, or another folder, has not', B.compared, 'Compare'));
+    line.append(field, ask, drop, sorts, abroad, lists, work);
     panel.append(hint, heads, list);
     body.append(panel, aside);
     host.append(line, notes, facets, body, wide);
 
-    const card = B.card(aside, {folder: folder => set({folder}), star, starred: id => starred.includes(id), close: () => (table() ? close : null)});
+    const card = B.card(aside, {folder: folder => set({folder}), star, starred: id => starred.includes(id), moved: () => moved(), close: () => (table() ? close : null)});
     const rows = B.Rows(list, {draw: i => (answer.table ? lineOf : hit)(items[i], i), need,
       height: () => (answer.table ? ROW : HIT)});
 
@@ -118,7 +120,7 @@
     const where = () => { const d = picked && (items[chosen] || card.shown()); return {top: rows.place(), row: chosen, id: d ? d.id : null, card: Boolean(card.shown())}; };
     // what the state asks: here, or of the services when he says so
     let asking = false;
-    function find(place) { const go = asking; asking = false; if (far()) { draw(); online.show(state.q, go); } else if (twice()) { draw(); duplicates.show(state.q); } else search(place); }
+    function find(place) { const go = asking; asking = false; if (far()) { draw(); online.show(state.q, go); } else if (twice()) { draw(); duplicates.show(state.q); } else if (naming()) { draw(); names.show(state.q); } else search(place); }
     function seek() {
       const q = input.value.trim();
       input.focus();
@@ -142,7 +144,7 @@
       else if (seen === last) for (const act of waiters.splice(0)) act();
     }
     // the same question once more: the index or the stars have changed
-    const again = () => (far() ? online.again() : twice() ? (draw(), duplicates.again()) : search(answered(state) ? where() : wanted));
+    const again = () => (far() ? online.again() : twice() ? (draw(), duplicates.again()) : naming() ? (draw(), names.again()) : search(answered(state) ? where() : wanted));
     function take(replies, asked, tops, place) {
       const {total, ...r} = replies[0];
       answer = {...r, total, asked: JSON.stringify(asked), table: asked.view === 'library', q: asked.q, words: Boolean(asked.q.trim()), number: seen};
@@ -239,6 +241,7 @@
     function goTo(view) {
       const was = left[view] && left[view].asked === question(state) ? left[view] : {sort: ''};
       if (view === 'duplicates' && view === state.view && !host.inert) duplicates.plain();
+      if (view === 'names' && view === state.view && !host.inert) names.plain();
       if (view === state.view) set(host.inert ? {} : {...EMPTY, view}); else set({view, q: input.value, sort: was.sort}, false, was.place);
       input.focus();
     }
@@ -344,13 +347,13 @@
     const bareHome = () => bare() && state.view === 'search' && overview.documents > 0;
     function draw() {
       ask.hidden = !far();
-      input.setAttribute('aria-controls', far() ? 'far' : twice() ? 'twice' : 'found');
-      const here = far() ? away : twice() && overview.documents ? doubles : null;
-      for (const [part, view] of [[away, online], [doubles, duplicates]]) if (part !== here && part.isConnected) { view.leave(); part.remove(); }
+      input.setAttribute('aria-controls', far() ? 'far' : twice() ? 'twice' : naming() ? 'names' : 'found');
+      const here = far() ? away : !overview.documents ? null : twice() ? doubles : naming() ? unnamed : null;
+      for (const [part, view] of [[away, online], [doubles, duplicates], [unnamed, names]]) if (part !== here && part.isConnected) { view.leave(); part.remove(); }
       if (here) {
         host.dataset.view = state.view;
         if (!here.isConnected) host.append(here);
-        for (const n of [body, wide, facets, sorts, drop, abroad]) n.hidden = true;
+        for (const n of [body, wide, facets, sorts, drop, abroad, lists]) n.hidden = true;
         clear.hidden = !input.value;
         drawWork();
         return;
@@ -364,6 +367,7 @@
       sorts.hidden = none || home || empty || table() || !state.q.trim();       // without words, the newest first is the only order
       drop.hidden = body.hidden || !filtered();
       heads.hidden = !table();
+      lists.hidden = none || !table();
       clear.hidden = !input.value;
       total.textContent = home || none || !answer ? '' : B.many(answer.total, 'document');
       total.title = answer ? `${Math.round(answer.milliseconds)} ms` : '';
@@ -442,7 +446,7 @@
         const bar = B.el('progress'), stop = B.button('chip work-on', 'Stop reading', () => B.act('/api/stop', {}), bar, B.el('span', '', `${B.count(progress.done)} / ${B.count(progress.total)}`), B.el('span', 'dim', '■'));
         bar.max = progress.total; bar.value = progress.done;
         work.replaceChildren(stop);
-      } else if ((table() || twice()) && library.here && !progress.error && !half()) {     // else the note has it
+      } else if ((table() || twice() || naming()) && library.here && !progress.error && !half()) {     // else the note has it
         const when = overview.updated ? B.date(overview.updated) : 'not complete';
         work.replaceChildren(B.button('chip', `Look for new documents. Last: ${when}`, retry, progress.running ? '…' : '↻'));
       } else work.replaceChildren();
@@ -500,10 +504,10 @@
       if (ev.key === 'Escape') {
         ev.preventDefault();
         if (table() && card.shown()) { close(); return; }
-        if (input.value) set({q: ''}); else if (twice()) duplicates.plain(); else if (filtered() && !far()) unfiltered();
+        if (input.value) set({q: ''}); else if (twice()) duplicates.plain(); else if (naming()) names.plain(); else if (filtered() && !far()) unfiltered();
         input.focus();
       } else if (!typing && !held && ev.key.length === 1 && ev.key !== ' ') { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
-      else if (apart()) (far() ? online : duplicates).key(ev);
+      else if (apart()) (far() ? online : twice() ? duplicates : names).key(ev);
       else if (ev.key === 'Enter' && free) { ev.preventDefault(); open(ev.ctrlKey || ev.metaKey); }
       else if (ev.altKey) { /* the browser's */ }
       else if (body.hidden) { /* no list */ }
@@ -518,10 +522,10 @@
     document.addEventListener('close', ev => { if (ev.target.tagName === 'DIALOG' && host.dataset.view === 'home' && !host.inert) input.focus(); }, true);
 
     const saying = view => (text, title = '') => { if (view()) { total.textContent = text; total.title = title; } };
-    const online = B.online(away, {start, input, seek, said: saying(far)}), duplicates = B.duplicates(doubles, {input, update, moved, bin: start.trash, said: saying(twice)});
+    const online = B.online(away, {start, input, seek, said: saying(far)}), duplicates = B.duplicates(doubles, {input, update, moved, bin: start.trash, said: saying(twice)}), names = B.names(unnamed, {input, moved, said: saying(naming)});
     drawWork(); drawNotes(); draw();
     fromAddress();
     input.focus();
-    return {onView: act => { onView = act; }, show: goTo, view: () => state.view, told, found: () => (far() ? online.found() : twice() ? duplicates.found() : answer ? answer.total : 0), busy: () => progress.running};
+    return {onView: act => { onView = act; }, show: goTo, view: () => state.view, told, found: () => (far() ? online.found() : twice() ? duplicates.found() : naming() ? names.found() : answer ? answer.total : 0), busy: () => progress.running};
   };
 })();

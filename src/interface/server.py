@@ -3,8 +3,8 @@
 
 Listens on 127.0.0.1 only. Serves the page (web/) under a strict content policy and answers it (addresses and shapes:
 ../CONTRACT.md). Every request must name this host and this port and must not come from another site; a POST must be JSON.
-The library is only read. What is written (index, settings, pictures of pages) is under private/, the tickets under tickets/, the PDFs that the user
-fetches in the folder chosen for them.
+The library is only read, but for a duplicate put in the trash and a document renamed, at the press of the user. What is written (index, settings, pictures of pages) is under private/, the tickets under tickets/, the PDFs that the user
+fetches in the folder chosen for them, the lists asked for in the Downloads.
 Closing the window stops everything.
 """
 import argparse
@@ -30,7 +30,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [p for p in (str(ROOT / 'src'), str(ROOT / 'lib')) if p not in sys.path]
 
-from interface import crossref, documents, places, tickets, trash, window  # noqa: E402
+from interface import crossref, documents, listings, places, renaming, tickets, trash, window  # noqa: E402
 from interface.settings import Settings, SettingsError, library_folder, private_folder  # noqa: E402
 from library import bibtex, duplicates  # noqa: E402
 from library.apart import Busy, Index, NoLibrary  # noqa: E402
@@ -41,7 +41,7 @@ from online.net import Failed, checked  # noqa: E402
 from online.sources import SOURCES, of_arxiv  # noqa: E402
 
 APP = 'Literature Search'
-VERSION = "1.04.0"
+VERSION = "1.06.1"
 HOST, PORT = '127.0.0.1', 8772
 WEB = Path(__file__).resolve().parent / 'web'
 RECEIVED = {'/favicon.ico': WEB / 'favicon.svg', '/web/suite-shell.css': ROOT / 'lib/charte/suite-shell.css', '/web/suite-shell.js': ROOT / 'lib/charte/suite-shell.js',
@@ -159,7 +159,9 @@ class Server(http.server.ThreadingHTTPServer):
         self.aim()
         self.online = Online(self.index.held, self.index.holds)
         self.index.registered = self.crossref.known
+        self.names, self.renamed = renaming.Readings(), {}     # {what the page was told: [(former place, new one)]}, for this session
         self.trashed, self._bin = {}, threading.Lock()         # {what the page was told: the file that went to the trash}, for this session
+        self.listings = listings.Listings(self.private, lambda: self.settings.folders())
         self.tickets, self.ticket_note = None, None
         try:
             if tickets.TEMPLATE.is_dir():       # the public copy has none: no Report
@@ -187,6 +189,9 @@ class Server(http.server.ThreadingHTTPServer):
             self.online.stop()
         super().server_close()
         self.updates.halt(20)
+        if hasattr(self, 'names'):
+            self.names.close()
+            self.listings.halt(20)
         if hasattr(self, 'online'):
             self.online.stop(seconds=3)
 
@@ -350,6 +355,96 @@ class Server(http.server.ThreadingHTTPServer):
         self.update()
         return {}
 
+    def unnamed(self, given):
+        """The files that have not the name of the library, the last arrived first, with the one proposed once it is read; for the words typed."""
+        state = given.get('state') or None
+        if state not in (None, 'sure', 'check'):
+            raise Refusal('No such state')
+        files, counts, left = [], {'sure': 0, 'check': 0}, 0
+        for ident, place, kind, path in self.index.unnamed(given.get('q', '')[:QUERY]):
+            try:
+                row = self.names.told(path, place)
+            except renaming.Unnamed:
+                continue
+            left += row is None
+            if row:
+                counts[row['state']] += 1
+            if state is None or row and row['state'] == state:
+                files.append({'id': ident, 'place': place, 'kind': kind, 'proposal': row})
+        return {'files': files, 'counts': counts, 'left': left}
+
+    def _named(self, given):
+        """(the file that this document is at this place, its place): its first one when none is said."""
+        ident, place = given.get('id'), given.get('place')
+        if not isinstance(ident, str) or not IDENTIFIER.fullmatch(ident) or not isinstance(place, str | None):
+            raise Refusal('Which file?')
+        file = self.index.file(ident, place or None)
+        if file is None:
+            raise Refusal('This document is no longer in its place')
+        return file
+
+    def name(self, given):
+        """What a document says for its name, whatever the one it has."""
+        file = self._named(given)
+        try:
+            return {'file': file.name, 'proposal': self.names.now(file, given.get('place') or file.name)}
+        except renaming.Unnamed as reason:
+            raise Refusal(str(reason)) from None
+
+    def _new(self, one):
+        file = self._named(one)
+        if not all(isinstance(one.get(k, ''), str | int | None) and len(str(one.get(k))) <= QUERY for k in ('year', 'author', 'venue', 'title')):
+            raise Refusal('Which name?')
+        try:
+            return file, renaming.new_name(file, one)
+        except renaming.Unnamed as reason:
+            raise Refusal(str(reason)) from None
+
+    def rename(self, given):
+        """Each file under the name that its fields make, in its folder; `look`: that name alone, or why not. Each is looked at now: it is the document that the page
+        showed. What is refused stays as it is, the others are done."""
+        files = given.get('files')
+        if not isinstance(files, list) or not files or not all(isinstance(one, dict) for one in files):
+            raise Refusal('files: a list of documents')
+        if given.get('look'):
+            return {'name': self._new(files[0])[1].name}
+        done, refused = [], []
+        with self._bin:                 # not while a copy goes to the trash
+            for one in files:
+                try:
+                    was, now = self._new(one)
+                    if not is_of(was, one['id']):
+                        raise Refusal('This file has changed: look for new documents first')
+                    renaming.move(was, now, self.private)
+                    done.append((was, now))
+                except (Refusal, renaming.Unnamed) as reason:
+                    refused.append({'place': str(one.get('place') or ''), 'why': str(reason)})
+            key = secrets.token_hex(8)
+            if done:
+                self.renamed[key] = done
+        self.update()
+        if not done:
+            raise Refusal(refused[0]['why'])
+        return {'undo': key, 'done': len(done), 'name': done[-1][1].name, 'refused': refused}
+
+    def unname(self, given):
+        """The former names, all those of this press."""
+        done = self.renamed.get(str(given.get('undo')))
+        if not done:
+            raise Refusal('Their former names are in renamed.jsonl')
+        with self._bin:
+            for one in reversed(list(done)):
+                try:
+                    renaming.back(*one, self.private)
+                    done.remove(one)
+                except renaming.Unnamed as reason:
+                    why = str(reason)
+        self.update()
+        if done:
+            raise Refusal(f'{len(done)} not renamed: {why}' if len(done) > 1 else why)
+        del self.renamed[given['undo']]
+        return {}
+
     def start_update(self, _):
         if not self.updates.running():
             self.aim()                  # the disk of the fetched PDFs may be back
@@ -442,6 +537,33 @@ class Server(http.server.ThreadingHTTPServer):
             return places.look(given.get('path', ''))
         except places.Closed as reason:
             raise Refusal(str(reason)) from None
+
+    # ---- the list of the whole library
+
+    def listed(self, _):
+        return self.listings.told()
+
+    def list_all(self, given):
+        """The list of the whole library, or of `folder`, written in the Downloads; with `disk`, what this one holds that it has not."""
+        folder = self._folder(given['folder']) if given.get('folder') else None
+        if 'disk' in given:
+            self.listings.begin('compare', folder, self._folder(given['disk']))
+        else:
+            self.listings.begin('export', folder)
+        return self.listed(None)
+
+    def stop_listing(self, _):
+        self.listings.halt()
+        return {}
+
+    def save_comparison(self, _):
+        return {'written': self.listings.save()}
+
+    def reveal_list(self, _):
+        if not self.listings.written or not self.listings.written[0].is_file():
+            raise Refusal('This file is no longer in its place')
+        documents.reveal(self.listings.written[0])
+        return {}
 
     # ---- the papers that are not here
 
@@ -540,10 +662,11 @@ def whole(value, least, most):
 
 READ = {'/api/start': Server.start, '/api/progress': Server.progress, '/api/search': Server.search, '/api/document': Server.document,
         '/api/bibtex': Server.bibtex, '/api/settings': Server.choices, '/api/references': Server.references, '/api/version': Server.version,
-        '/api/folders': Server.look, '/api/duplicates': Server.duplicates, '/api/online': Server.told_online, '/api/fetched': Server.fetched}
+        '/api/folders': Server.look, '/api/duplicates': Server.duplicates, '/api/names': Server.unnamed, '/api/name': Server.name, '/api/online': Server.told_online, '/api/fetched': Server.fetched, '/api/listing': Server.listed}
 WRITE = {'/api/light': Server.light, '/api/open': Server.open, '/api/reveal': Server.reveal, '/api/star': Server.star, '/api/duplicates': Server.keep, '/api/trash': Server.discard,
-         '/api/restore': Server.restore, '/api/update': Server.start_update,
+         '/api/restore': Server.restore, '/api/rename': Server.rename, '/api/unname': Server.unname, '/api/update': Server.start_update,
          '/api/stop': Server.stop_update, '/api/settings': Server.choices, '/api/references': Server.references, '/api/crossref': Server.complete, '/api/alive': Server.progress,
+         '/api/listing': Server.list_all, '/api/listing/stop': Server.stop_listing, '/api/listing/save': Server.save_comparison, '/api/listing/reveal': Server.reveal_list,
          '/api/online': Server.ask_online, '/api/fetch': Server.fetch, '/api/fetch/stop': Server.stop_fetch, '/api/online/bibtex': Server.online_bibtex, '/api/online/open': Server.open_online}
 
 
@@ -589,7 +712,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         self.server.seen = time.monotonic()
         try:
             reply = {'ok': True, **action(self.server, given)}
-        except (Refusal, Refused, SettingsError, trash.NoTrash) as refusal:
+        except (Refusal, Refused, SettingsError, listings.Refused, trash.NoTrash) as refusal:
             reply = {'ok': False, 'message': str(refusal)}
         except Damaged:
             self.server.start_update(None)

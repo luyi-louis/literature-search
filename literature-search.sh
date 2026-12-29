@@ -1,7 +1,7 @@
 #!/bin/sh
 # Literature Search on Linux.  ./literature-search.sh : the window; closing it stops everything.
 # ./literature-search.sh --icon : puts an icon on the desktop that runs this file with a double click.
-# ./literature-search.sh search | duplicates | bibtex | open | file | show | overview | update … : the library asked from a terminal or by another program (--help).
+# ./literature-search.sh search | duplicates | names | rename | export | compare | bibtex | open | file | show | overview | update … : the library asked from a terminal or by another program (--help).
 HERE="$(dirname "$(readlink -f "$0")")"
 
 if [ "${1:-}" = "--icon" ]; then
@@ -31,6 +31,6 @@ if [ -n "$MISSING" ]; then
   exit 1
 fi
 case "${1:-}" in
-  search|duplicates|bibtex|open|file|show|overview|update|--help|-h) PYTHONPATH="$HERE/src" exec "$PY" -B -m library "$@" ;;
+  search|duplicates|names|rename|export|compare|bibtex|open|file|show|overview|update|--help|-h) PYTHONPATH="$HERE/src" exec "$PY" -B -m library "$@" ;;
 esac
 exec "$PY" -B "$HERE/src/interface/server.py" "$@"

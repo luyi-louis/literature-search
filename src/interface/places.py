@@ -31,6 +31,11 @@ def downloads():
     return Path(chosen) if chosen else named('DOWNLOAD') / 'Papers'
 
 
+def exports():
+    """Where a list of the library is written: the user's Downloads, that of the PDFs beside it."""
+    return downloads().parent
+
+
 def first():
     """[(name, path)] of where to begin."""
     home = Path.home()
