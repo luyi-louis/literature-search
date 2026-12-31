@@ -5,10 +5,12 @@ Listens on 127.0.0.1 only. Serves the page (web/) under a strict content policy 
 ../CONTRACT.md). Every request must name this host and this port and must not come from another site; a POST must be JSON.
 The library is only read, but for a duplicate put in the trash and a document renamed, at the press of the user. What is written (index, settings, pictures of pages) is under private/, the tickets under tickets/, the PDFs that the user
 fetches in the folder chosen for them, the lists asked for in the Downloads. A scan goes to the program that the user named to read it, at his press.
+The papers to download later are in private/wanted.json; a page of one of them opens in the user's browser, at his press.
 Closing the window stops everything.
 """
 import argparse
 import dataclasses
+import datetime
 import hashlib
 import http.client
 import http.server
@@ -30,9 +32,9 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [p for p in (str(ROOT / 'src'), str(ROOT / 'lib')) if p not in sys.path]
 
-from interface import crossref, documents, listings, places, renaming, scanning, tickets, trash, window  # noqa: E402
+from interface import crossref, documents, listings, places, renaming, scanning, tickets, trash, wanting, window  # noqa: E402
 from interface.settings import Settings, SettingsError, library_folder, private_folder  # noqa: E402
-from library import bibtex, duplicates, scans  # noqa: E402
+from library import bibtex, duplicates, scans, wanted as wants  # noqa: E402
 from library.apart import Busy, Index, NoLibrary  # noqa: E402
 from library.index import NOT_READ, Damaged  # noqa: E402
 from library.search import SORTS  # noqa: E402
@@ -41,7 +43,7 @@ from online.net import Failed, checked  # noqa: E402
 from online.sources import SOURCES, of_arxiv  # noqa: E402
 
 APP = 'Literature Search'
-VERSION = "1.07.0"
+VERSION = "1.08.0"
 HOST, PORT = '127.0.0.1', 8772
 WEB = Path(__file__).resolve().parent / 'web'
 RECEIVED = {'/favicon.ico': WEB / 'favicon.svg', '/web/suite-shell.css': ROOT / 'lib/charte/suite-shell.css', '/web/suite-shell.js': ROOT / 'lib/charte/suite-shell.js',
@@ -159,6 +161,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.aim()
         self.online = Online(self.index.held, self.index.holds)
         self.index.registered = self.crossref.known
+        self.wanted, self.dropped = wanting.Wanting(self.private, self.index.held, places.exports, self.downloads, self._brought), {}         # {what the page was told: the papers taken off the list}, for this session
         self.names, self.renamed = renaming.Readings(), {}     # {what the page was told: [(former place, new one)]}, for this session
         self.trashed, self._bin = {}, threading.Lock()         # {what the page was told: the file that went to the trash}, for this session
         self.listings = listings.Listings(self.private, lambda: self.settings.folders())
@@ -195,6 +198,7 @@ class Server(http.server.ThreadingHTTPServer):
             self.listings.halt(20)
         if hasattr(self, 'scans'):
             self.scans.close(20)
+            self.wanted.close(20)
         if hasattr(self, 'online'):
             self.online.stop(seconds=3)
 
@@ -216,7 +220,7 @@ class Server(http.server.ThreadingHTTPServer):
     def start(self, _):
         notes = [text for text in (self.settings.note, self.ticket_note) if text]
         return {'version': VERSION, 'overview': self.index.overview(), 'starred': self.settings.starred, 'private': str(self.private),
-                'tickets': self.tickets is not None, 'trash': trash.HERE, 'notes': notes, 'services': self._told_services(), **self.progress(None)}
+                'tickets': self.tickets is not None, 'trash': trash.HERE, 'notes': notes, 'services': self._told_services(), 'wanted': self.wanted.left(), **self.progress(None)}
 
     def progress(self, _):
         folders = self.index.folders()
@@ -607,6 +611,9 @@ class Server(http.server.ThreadingHTTPServer):
         """What came so far; with `seen`, as soon as there is more."""
         seen = whole(given.get('seen'), 0, 10 ** 6)
         told = self.online.told(given.get('q', '')[:QUERY], self._services(), seen or 0, 0 if seen is None else LONGEST_WAIT)
+        for p in told['papers'] if told else ():
+            there = self.wanted.list.find(doi=p['doi'], title=p['title'], year=p['year'], link='' if p['doi'] else p['page'])
+            p['wanted'] = there and there['id']
         return {'asked': False} if told is None else {'asked': True, **told}
 
     def fetch(self, given):
@@ -655,6 +662,97 @@ class Server(http.server.ThreadingHTTPServer):
             raise Refusal(f'This page has no good address: {reason}') from None
         return {}
 
+    # ---- the papers to download later
+
+    def _brought(self):
+        self.aim()
+        self.update()
+
+    def wanted_papers(self, _):
+        return self.wanted.told()
+
+    def want(self, given):
+        """DOIs, links, a .tsv or a .bib as a text; or `id`, a paper of the list online, with why its PDF did not come."""
+        if 'id' in given:
+            p = self.online.paper(given['id'])
+            fetch = self.online.coming().get(p['id']) or {}
+            why, said = wants.why_failed(fetch.get('why')) if fetch.get('state') == 'failed' and fetch['why'] != 'stopped' else ('' if p['pdfs'] else 'closed', '')
+            rows = [{'doi': p['doi'], 'link': '' if p['doi'] else p['page'], 'title': p['title'], 'authors': '; '.join(p['authors']), 'year': p['year'], 'venue': p['venue'], 'kind': p['kind'], 'why': why, 'said': said}]
+        else:
+            if not isinstance(given.get('text'), str) or not isinstance(given.get('project', ''), str):
+                raise Refusal('Which papers?')
+            rows = wants.read(given['text'])
+            if not rows:
+                raise Refusal('No DOI and no link there')
+        told = self.wanted.list.add(rows, project=given.get('project', ''))
+        return {**told, **self.wanted.told()}
+
+    def change_wanted(self, given):
+        ident, new = given.get('id'), {k: given[k] for k in ('first', 'got') if isinstance(given.get(k), bool)}
+        if not new:
+            raise Refusal('Nothing to change')
+        self.wanted.list.change(ident, **new)
+        return self.wanted.told()
+
+    def drop_wanted(self, given):
+        ids = given.get('ids')
+        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+            raise Refusal('ids: a list of papers')
+        gone, key = self.wanted.list.drop(ids), secrets.token_hex(8)
+        self.dropped[key] = gone
+        return {'undo': key, 'gone': len(gone), **self.wanted.told()}
+
+    def restore_wanted(self, given):
+        gone = self.dropped.pop(str(given.get('undo')), None)
+        if gone is None:
+            raise Refusal('These papers cannot be put back')
+        self.wanted.list.back(gone)
+        return self.wanted.told()
+
+    def complete_wanted(self, given):
+        """The title, the authors and the year of a paper known by its DOI alone: it goes to Crossref, nothing else."""
+        p = next((p for p in self.wanted.list.papers() if p['id'] == given.get('id')), None)
+        if p is None:
+            raise Refusal('This paper is no longer in the list')
+        known = self.crossref.known(p['doi'])
+        if not known:
+            try:
+                self.crossref.ask(p['doi'])
+            except crossref.Unanswered as reason:
+                raise Refusal(str(reason)) from None
+            known = self.crossref.known(p['doi'])
+        said = wants.read(bibtex.write((known[0], p['key'] or 'x', known[1])))
+        self.wanted.list.change(p['id'], **{k: said[0][k] for k in ('title', 'authors', 'year', 'venue', 'kind') if said and said[0][k] and not (k != 'kind' and p[k])})
+        return self.wanted.told()
+
+    def open_wanted(self, given):
+        """One paper in the computer's own browser, where the user's accounts are; `site`: its title at one of the sites that no program may ask."""
+        p = next((p for p in self.wanted.list.papers() if p['id'] == given.get('id')), None)
+        if p is None:
+            raise Refusal('This paper is no longer in the list')
+        site = ELSEWHERE.get(given.get('site'))
+        url = site + urllib.parse.quote((p['title'] or p['doi'])[:QUERY], safe='') if site else wants.address(p)
+        if not url:
+            raise Refusal('No page is known for this paper')
+        try:
+            documents.browse(checked(url))
+        except Failed as reason:
+            raise Refusal(f'This page has no good address: {reason}') from None
+        self.wanted.list.change(p['id'], opened=datetime.date.today().isoformat())
+        return self.wanted.told()
+
+    def look_wanted(self, _):
+        """What the user's browser has brought since."""
+        self.wanted.look()
+        return self.wanted.told()
+
+    def wanted_file(self, given):
+        """The list as a file, for the page to give: `form`: tsv or bib."""
+        write = {'tsv': wants.write_table, 'bib': wants.write_bib}.get(given.get('form'))
+        if write is None:
+            raise Refusal('form: tsv or bib')
+        return {'text': write(self.wanted.papers())}
+
     def version(self, _):
         return {'app': APP, 'version': VERSION}
 
@@ -681,13 +779,15 @@ def whole(value, least, most):
 READ = {'/api/start': Server.start, '/api/progress': Server.progress, '/api/search': Server.search, '/api/document': Server.document,
         '/api/bibtex': Server.bibtex, '/api/settings': Server.choices, '/api/references': Server.references, '/api/version': Server.version,
         '/api/folders': Server.look, '/api/duplicates': Server.duplicates, '/api/names': Server.unnamed, '/api/name': Server.name, '/api/online': Server.told_online, '/api/fetched': Server.fetched, '/api/listing': Server.listed,
-        '/api/scans': Server.scanned}
+        '/api/scans': Server.scanned, '/api/wanted': Server.wanted_papers, '/api/wanted/file': Server.wanted_file}
 WRITE = {'/api/light': Server.light, '/api/open': Server.open, '/api/reveal': Server.reveal, '/api/star': Server.star, '/api/duplicates': Server.keep, '/api/trash': Server.discard,
          '/api/restore': Server.restore, '/api/rename': Server.rename, '/api/unname': Server.unname, '/api/update': Server.start_update,
          '/api/stop': Server.stop_update, '/api/settings': Server.choices, '/api/references': Server.references, '/api/crossref': Server.complete, '/api/alive': Server.progress,
          '/api/listing': Server.list_all, '/api/listing/stop': Server.stop_listing, '/api/listing/save': Server.save_comparison, '/api/listing/reveal': Server.reveal_list,
          '/api/online': Server.ask_online, '/api/fetch': Server.fetch, '/api/fetch/stop': Server.stop_fetch, '/api/online/bibtex': Server.online_bibtex, '/api/online/open': Server.open_online,
-         '/api/scan': Server.scan, '/api/scan/stop': Server.stop_scan}
+         '/api/scan': Server.scan, '/api/scan/stop': Server.stop_scan,
+         '/api/wanted': Server.want, '/api/wanted/change': Server.change_wanted, '/api/wanted/drop': Server.drop_wanted, '/api/wanted/back': Server.restore_wanted,
+         '/api/wanted/complete': Server.complete_wanted, '/api/wanted/open': Server.open_wanted, '/api/wanted/look': Server.look_wanted}
 
 
 def part(asked, size):
@@ -732,7 +832,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         self.server.seen = time.monotonic()
         try:
             reply = {'ok': True, **action(self.server, given)}
-        except (Refusal, Refused, SettingsError, listings.Refused, scanning.Refused, trash.NoTrash) as refusal:
+        except (Refusal, Refused, SettingsError, listings.Refused, scanning.Refused, trash.NoTrash, wants.Unwanted) as refusal:
             reply = {'ok': False, 'message': str(refusal)}
         except Damaged:
             self.server.start_update(None)

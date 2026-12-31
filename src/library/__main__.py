@@ -10,10 +10,13 @@
     ./literature-search.sh compare <disk> [folder] [--json]                                            what a disk, or a folder, holds that the library, or this other folder, has not
     ./literature-search.sh read <which> …                                                              scans read by the program that `reader` names: their words are then found
     ./literature-search.sh reader [command …]                                                          that program, or another one from now on (library/scans.py)
+    ./literature-search.sh wanted [--json]                                                             the papers to download later, those that are here now apart
+    ./literature-search.sh wanted add <DOI | link | list.tsv | list.bib> … [--project …] [--first]     more of them; several files of one list complete each other
+    ./literature-search.sh wanted got | drop <which> … ; wanted export <list.tsv | list.bib>           one said to be here, or taken off; the list in a file, never over another
     ./literature-search.sh file <which> | show <which> [query] | overview | update
 
 <which>: the identifier a search gives, or a DOI. search, duplicates and compare with --json, show and overview answer in JSON (shapes: ../CONTRACT.md); what is not found is said on the
-error output, and the code is then 1. Nothing is written but by update, rename (kept in private/renamed.jsonl), read (private/scans/), reader,
+error output, and the code is then 1. Nothing is written but by update, rename (kept in private/renamed.jsonl), read (private/scans/), reader, wanted (private/wanted.json),
 export and compare (private/list.json), nothing goes to the network but a scan to the program named to read it. Without the script: PYTHONPATH=src python3 -B -m library …
 
 The library and the folders left out are those chosen in the application (private/settings.json); BIB_PRIVATE moves the index, BIB_LIBRARY the library before one is chosen.
@@ -24,10 +27,11 @@ import json
 from pathlib import Path
 import sys
 
-from interface import crossref, documents, listings, places, renaming, scanning
+from interface import crossref, documents, listings, places, renaming, scanning, wanting
 from interface.settings import Settings, library_folder, private_folder
 
 from . import bibtex, listing, scans
+from . import wanted as wants
 from .index import Busy, Damaged, Index, NoLibrary, NoPoppler
 
 
@@ -66,6 +70,12 @@ def asked():
     beside.add_argument('--json', action='store_true')
     program = actions.add_parser('reader', help='the program that reads the scans, or another one from now on')
     program.add_argument('command', nargs=argparse.REMAINDER, help='its command; nothing: which one it is, and whether it can read now')
+    later = actions.add_parser('wanted', help='the papers to download later')
+    later.add_argument('do', nargs='?', choices=('list', 'add', 'got', 'drop', 'export'), default='list')
+    later.add_argument('what', nargs='*', help='DOIs, links or files (add); identifiers, DOIs or keys (got, drop); a file (export)')
+    later.add_argument('--project', default='', help='which project asks for them')
+    later.add_argument('--first', action='store_true', help='before the others')
+    later.add_argument('--json', action='store_true')
     actions.add_parser('overview', help='the counts')
     actions.add_parser('update', help='read what is new')
     return parser.parse_args()
@@ -183,6 +193,43 @@ def listed(options, folders):
         sys.exit(f'{error.filename} cannot be written ({error.strerror})')
 
 
+def later(index, options, coming):
+    """The papers to download later: told, added, said to be here, taken off, or written in a file."""
+    kept = wanting.Wanting(index.place, index.held, places.exports, lambda: coming)
+    try:
+        if options.do == 'add':
+            files = [Path(w) for w in options.what if w.lower().endswith(('.tsv', '.bib')) and '://' not in w]
+            rows = (wants.joined(*(wants.read(f.read_text('utf-8')) for f in files)) if files else []) + wants.read('\n'.join(w for w in options.what if Path(w) not in files))
+            if not rows:
+                sys.exit('No DOI, no link and no line of a list there')
+            told = kept.list.add(rows, project=options.project, first=options.first)
+            print(f"{len(told['added'])} added, {len(told['known'])} in the list before" + f", {told['unread']} lines say no paper" * bool(told['unread']))
+        elif options.do in ('got', 'drop'):
+            by = {k: p['id'] for p in kept.list.papers() for k in (p['id'], p['doi'], p['key']) if k}
+            idents = [by.get(wants.doi_of(w) or w) or sys.exit(f'Not in the list: {w}') for w in options.what]
+            for ident in idents:
+                kept.list.drop([ident]) if options.do == 'drop' else kept.list.change(ident, got=True)
+            print(f'{len(idents)} {"taken off" if options.do == "drop" else "said to be here"}')
+        elif options.do == 'export':
+            to = Path(options.what[0]) if len(options.what) == 1 else sys.exit('Which file?')
+            write = {'.tsv': wants.write_table, '.bib': wants.write_bib}.get(to.suffix.lower()) or sys.exit('A .tsv or a .bib')
+            with open(to, 'x', encoding='utf-8') as f:
+                f.write(write(kept.papers()))
+            print(to)
+        elif options.json:
+            print(json.dumps([p for p in kept.papers() if not options.project or options.project in p['projects']], ensure_ascii=False, indent=1))
+        else:
+            papers = [p for p in kept.papers() if not options.project or options.project in p['projects']]
+            left = [p for p in papers if not (p['here'] or p['got'])]
+            print(f'{len(left)} to download, {len(papers) - len(left)} here')
+            for p in left:
+                print(f"\n{p['id']}  {'* ' * p['first']}{p['title'] or p['key'] or p['doi'] or p['link']}\n              " + ', '.join(str(t) for t in (p['authors'].split(';')[0], p['venue'], p['year'], wants.WHY[p['why']], *p['projects']) if t) + f"\n              {wants.address(p) or p['said']}")
+    except wants.Unwanted as reason:
+        sys.exit(str(reason))
+    except OSError as error:
+        sys.exit(f'{error.filename}: {error.strerror}')
+
+
 def main():
     options = asked()
     chosen = Settings(private_folder(), library_folder())
@@ -207,6 +254,8 @@ def main():
         names(index, options)
     elif options.action == 'rename':
         rename(index, options, called(options.which))
+    elif options.action == 'wanted':
+        later(index, options, chosen.downloads or places.downloads())
     elif options.action == 'overview':
         print(json.dumps(index.overview(), ensure_ascii=False, indent=1))
     elif options.action == 'show':

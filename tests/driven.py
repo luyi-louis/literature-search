@@ -129,6 +129,7 @@ def drive(url, chosen, *scripts):
         page.set_default_timeout(6000)
         said = []
         page.on('pageerror', lambda e: said.append(f'page: {e}'))
+        page.on('response', lambda r: said.append(f'{r.status}: {r.url}') if r.status >= 400 else None)
         page.on('console', lambda m: said.append(f'{m.type}: {m.text}') if m.type in ('error', 'warning') else None)
         for address in ('**/api/open', '**/api/reveal', '**/api/listing/reveal'):
             context.route(address, lambda route: route.fulfill(json={'ok': True}))
@@ -208,7 +209,7 @@ def steps_of(file):
     def test_step(told, name):
         assert name in told, told['driver'][-600:]
         assert told[name]['error'] is None, told[name]['error']
-        assert told[name]['console'] == [], 'the console stays silent'
+        assert told[name]['console'] == [], f"the console stays silent: {told[name]['console']}"
         if told[name]['seconds'] > 3:
             print(f"{name}: {told[name]['seconds']} s")
 

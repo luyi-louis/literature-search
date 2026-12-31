@@ -17,7 +17,7 @@ import sys
 from tools_of_tests import interpreter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BROWSERS = ('tests/test_page.py', 'tests/test_page_duplicates.py', 'tests/test_page_filters.py', 'tests/test_page_listing.py', 'tests/test_page_names.py', 'tests/test_page_online.py', 'tests/test_page_scans.py', 'tests/test_reader.py')                # two at once, not more, on this computer
+BROWSERS = ('tests/test_page.py', 'tests/test_page_duplicates.py', 'tests/test_page_filters.py', 'tests/test_page_listing.py', 'tests/test_page_names.py', 'tests/test_page_online.py', 'tests/test_page_scans.py', 'tests/test_page_wanted.py', 'tests/test_reader.py')                # two at once, not more, on this computer
 
 
 def main():

@@ -108,6 +108,7 @@ def all_the_sure_ones_at_once(p):
         followed(p)
         p.keys.press('Escape')
         p.settled()
+        p.find('.twice .first img').wait_for()                  # its first page is asked for a moment later: the file is not taken away under it
     finally:
         for path in LIBRARY.glob('C_Archives/*.pdf'):
             path.unlink()

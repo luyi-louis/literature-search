@@ -59,6 +59,11 @@ title read in two ways) beside what its former name says. `sure` when two witnes
   `unread`. Only a file with the size of another one is read, one at a time. `folders`: the fewest lines that say it all; a folder whose files are all there, or all new, is one line.
 - `tree`, `told`: these two as a text; `packed`: as JSON, one file a line; `write`, `kept`: a file written whole, or read.
 
+`wanted.py`: the papers to download later, `private/wanted.json`: `{schema: "literature-search/wanted/1", papers: [PAPER]}`, PAPER: `{id, key, doi, link, title, authors ("Low, D.; Tarn, C."), year, venue, kind, why, said, projects, first, since, opened, got}`; `why`: `closed`,
+`refused` (free, but not to a program), `silent` (no answer) or `""`; `said`: the words of the site or of the file; `got`: said by the user. That the library holds it is not written there: `here` is looked at each time (`held`). One paper once: same DOI, same link, or same title when
+neither the DOIs nor the years disagree; one that is there takes what was missing and keeps the rest. `read(text)`: a `.bib`, a `.tsv` whose first line names its columns, in any order (`key doi link title authors year venue kind why said project order state since`; also `why it is not here`),
+or DOIs and links pasted; `joined(rows, others)`: a table completed by the references beside it; `write_table`, `write_bib`: read back the same. A file that cannot be read is set aside, never written over.
+
 `scans.py`: the scans, read by another program of this computer; this one reads no picture itself. That program is a command (`reader` in `private/settings.json`, `BIB_READER` before it) to which two words are added, the PDF and
 the file where its text goes, a form feed after each page; code 0 when it is there. On its output, one JSON a line: `{"now": "waits"}`, `{"now": "works"}`, or `{"refused": "why"}`; it may be terminated. With the only word `--look`:
 `{"name", "here", "ready", "why", "page_s"}`. The text is kept in `private/scans/`, one file a document under its SHA-256, and the next update takes it in: the document is then `ok`, with the reason `scan`, and is never read again, even
@@ -69,9 +74,9 @@ held a search back for seconds. It stops with the program that started it, even 
 
 ### For other programs
 
-`./literature-search.sh search "…" --json | duplicates ["…"] --json | names ["…"] --json | rename <which> [--year --author --venue --title --place] | bibtex <which> … | read <which> … | reader [command …] | open <which> --page n | file <which> | show <which> | overview | update` (`src/library/__main__.py`): on the library and the
+`./literature-search.sh search "…" --json | duplicates ["…"] --json | names ["…"] --json | rename <which> [--year --author --venue --title --place] | bibtex <which> … | read <which> … | reader [command …] | open <which> --page n | wanted [list | add … | got … | drop … | export file] | file <which> | show <which> | overview | update` (`src/library/__main__.py`): on the library and the
 folders chosen in the application, the window open or not. `<which>`: an identifier or a DOI. JSON on the output, a sentence on the error output and code 1 when nothing is found.
-It writes nothing but `update`, `read` (`private/scans/`, then an update), `reader` (`settings.json`), and `rename`: the file under its new name, in its folder, and the line of `renamed.jsonl` that keeps the former one. The addresses of the server below serve its own page; they answer a program too while the window is open, never another site.
+It writes nothing but `update`, `wanted` (`private/wanted.json`), `read` (`private/scans/`, then an update), `reader` (`settings.json`), and `rename`: the file under its new name, in its folder, and the line of `renamed.jsonl` that keeps the former one. The addresses of the server below serve its own page; they answer a program too while the window is open, never another site.
 These names and these shapes stay: another program may count on them; what is added is added beside.
 
 Speed wanted on the real library, on this machine: a search under 150 ms, during an update too; an update with nothing new under 2 s. A word begun by one or two letters among other
@@ -226,6 +231,13 @@ Host checked, POST only from the page itself, strict content policy, one instanc
 | `POST /api/online` `{q, more, known}` | the words sent to the services that are on, and what `GET` gives. `known`: nothing is sent, `{asked: false}` when they were not asked |
 | `GET /api/online?q=&seen=` | `{asked, version, busy, sources: {id: {state, count, total, why, more}}, papers}`; with `seen`, once there is more, 10 s at most |
 | `POST /api/fetch` `{id}`, `/api/fetch/stop` `{id}`; `GET /api/fetched` | the free PDF of a paper of the list into the folder of the downloads, then read with the others; `{fetches: {id: {state, done, total, why, path, document}}}` |
+| `GET /api/wanted` → `{papers: [PAPER + here], left, looking, taken: [{id, name}], incoming, coming}` | the papers to download later; `left`: those neither here nor got, also `wanted` in `/api/start`; `taken`: what the browser brought since the start; what follows answers the same, and more |
+| `POST /api/wanted` `{text, project}` or `{id}` → `{added, known, unread}` | DOIs, links, a table or references; or a paper of the list online, with why its PDF did not come. A paper of `/api/online` says `wanted`: its identifier here, or null |
+| `POST /api/wanted/change` `{id, first, got}`, `/api/wanted/drop` `{ids}` → `{undo, gone}`, `/api/wanted/back` `{undo}` | |
+| `POST /api/wanted/open` `{id, site}` | its page in the computer's own browser, or its title at a site that no program may ask; `opened` keeps the day |
+| `POST /api/wanted/complete` `{id}` | its title, authors and year; its DOI goes to Crossref |
+| `POST /api/wanted/look` | the PDFs that came in the user's Downloads since the oldest paper wanted are compared with the list (`wanting.py`): the DOI of the document, else its title whole at the head of the first page; the one that is wanted is copied into the folder of the fetched PDFs, under its name, and the index follows |
+| `GET /api/wanted/file?form=tsv` or `bib` → `{text}` | the list as a file |
 | `POST /api/online/bibtex` `{id}` | `{text, notes}`; its DOI goes to Crossref |
 | `POST /api/online/open` `{id}` or `{site, q}` | in the computer's own browser, where the user's accounts are: the page of the paper, or these words at Google Scholar, IEEE Xplore, Optica |
 
@@ -240,7 +252,7 @@ The PDFs fetched go to `Papers` in the user's Downloads (`BIB_DOWNLOADS`) until 
 ## The page (`src/interface/web/`)
 
 At the start, one field beside the column, which is always there: a strip of signs, or unfolded, as it was left. At the first letter the field goes up and the results come. A fault is said under the field.
-Column of the suite at the left (`lib/charte`): Search, Library, Duplicates, Names, Online; Report, Help, Settings at the foot; its own search field hidden, the page's is the search. The field is focused at the start and by `/`; results as typed. Filters are the facets
+Column of the suite at the left (`lib/charte`): Search, Library, Duplicates, Names, Online, To download; Report, Help, Settings at the foot; its own search field hidden, the page's is the search. The field is focused at the start and by `/`; results as typed. Filters are the facets
 themselves: chips with their counts. A result: a sign for its kind, the title, authors, venue, year; the numbers of the pages where the words stand, the best in bold: a click opens the reader there. Their text is in the card only.
 Keys: ↑ ↓ among the results from anywhere in the page, Enter opens the one chosen (Ctrl+Enter in the system's viewer), → goes into its pages and ← comes back, a letter goes in the field; Escape closes the card
 of the table, then empties the field, then takes the filters off. A button pressed with the mouse does not take the focus. What is opened from the list is the one chosen.
@@ -282,6 +294,11 @@ The pen at the end of a place, in the card of any document, opens the same four 
 
 The same field. Nothing is sent while typing: Enter, `Search`, or `Online` beside the results of the library. The services are chips, on or off, each with its number or `⚠` and the reason; `PDF`: the free ones; `Newest`. What comes late is
 put in its place until the list is touched, then under it. A paper: its card, with `Download` (then `Open`), or `Open` when it is in the library, `Publisher's page`, `BibTeX`. Back, a reload, another view: the answers known, nothing asked again.
+
+### To download (`wanted.js`)
+
+The same field filters it, on the page. Chips: why it is not here, `Here`, the projects that ask; `+ Papers`, `.tsv`, `.bib`. Those marked ★ come first. Enter opens the page of the paper chosen in the user's browser, one at a time, and says `opened`. When the window comes back, what the browser
+saved is looked for, and the paper that came leaves the list. How many are left: beside the name of the view, and on the front page. In `Online`, `Later` puts a paper there, or takes it off.
 
 ### The reader (`reader.js`, `reader.css`)
 

@@ -20,6 +20,9 @@ paper is not here, the same words go to six open services, and the PDFs that are
 - **References**: BibTeX in one form, from the document, your own `.bib` files, or Crossref.
 - **Online**: OpenAlex, Crossref, arXiv, HAL, DOAJ and theses.fr in one list, each paper once. No account, no key. Google Scholar and the publishers'
   own sites open in your browser, with your accounts: they do not let programs ask.
+- **To download**: the papers that you want and that no program may fetch, closed ones and free ones refused to a program, kept for the day when you have your accounts. One gesture from
+  `Online`, or DOIs and links pasted, or a `.tsv` or `.bib` file. Their pages open in your browser, one at a time; the PDF that it saves in your Downloads is recognised, copied into the library under its name, and the
+  paper leaves the list. How many are left is said on the front page.
 
 | | |
 |---|---|
@@ -58,6 +61,8 @@ new is read. A scan without text is found by its name only, unless you have a pr
   name, no address, no key.
 - `BibTeX` of a paper online, and `Complete with Crossref`: the DOI goes to `api.crossref.org`.
 - `Read`, on a scan: the PDF goes to the program that you named for it, and to nothing else. None is named at first, and the button is not there.
+- `To download`: the list is in `private/wanted.json`, without any account or password. When you look at it, the PDFs that came in your Downloads since the list was begun are opened on this computer to see
+  whether one of them is wanted; nothing is kept of the others, and none is moved. `Title`, for a paper known by its DOI alone: the DOI goes to `api.crossref.org`.
 - `Download`: the PDF comes from the address that the service gives, into the folder of `Settings` › `Downloads`.
 
 ## For another program, or a terminal
@@ -75,6 +80,8 @@ The window need not be open.
 ./literature-search.sh rename <which> [--title "…"] [--year …] [--author …] [--venue …]  the file under that name, in its folder
 ./literature-search.sh reader [command …]                                             the program that reads the scans, or another one from now on
 ./literature-search.sh read <which> …                                                 scans read by it: their words are then found
+./literature-search.sh wanted [--json]                                                the papers to download later
+./literature-search.sh wanted add <DOI | link | list.tsv | list.bib> … [--project …]  more of them; also got, drop, export
 ./literature-search.sh file <which> | show <which> | overview | update
 python3 -B tests/run.py                                                               the tests (pytest; Playwright and a browser for those of the page)
 ```

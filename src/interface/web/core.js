@@ -40,6 +40,7 @@
     tag: 'M3,3.5H10L17.3,10.8L10.8,17.3L3,9.5ZM6.4,6.9V7',
     pen: 'M3.5,16.5L4.5,12.5L13,4L16,7L7.5,15.5ZM11,6L14,9',
     print: 'M6,7V2.5H14V7M6,14H3V7H17V14H14M6,11.5H14V17.5H6Z',
+    later: 'M4,2.5H12V9M4,2.5V17.5H9M6.5,6H9.5M6.5,9H9.5M14,10.5V16.5M11,13.8L14,16.8L17,13.8',
   };
   B.sign = (name, size = 20) => {
     const s = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');

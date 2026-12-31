@@ -1,5 +1,5 @@
 /* The papers that are not here: the words go to the open services when the user says so, never while typing; what they answer is one
-   list, with the PDFs that are free. The page's own field is used. B.online(host, {start, input, seek, said}) →
+   list, with the PDFs that are free. The page's own field is used. B.online(host, {start, input, seek, said, left}) →
    {show(words, go), again(), typed(), key(ev), leave(), asked(), found()}. go: ask them; else only what they said before. */
 'use strict';
 (function () {
@@ -7,7 +7,7 @@
   const ELSEWHERE = [['scholar', 'Google Scholar'], ['ieee', 'IEEE Xplore'], ['optica', 'Optica']];
   const MOST_AUTHORS = 12;
 
-  B.online = (host, {start, input, seek, said}) => {
+  B.online = (host, {start, input, seek, said, left: counted}) => {
     let waiting = null, words = '', now = null, papers = [], chosen = -1, touched = false, free = false, newest = false, turn = 0, services = start.services, fetches = {}, left = null;
 
     const bar = B.el('div', 'group services'), body = B.el('div', 'body'), panel = B.el('div', 'panel results'), list = B.el('div', 'list'), aside = B.el('aside', 'panel card'), wide = B.el('div', 'wide');
@@ -96,6 +96,14 @@
     /* ---- one paper ---- */
     const by = p => (p.authors.length > 3 ? `${p.authors[0]} et al.` : p.authors.join(', '));
     const tag = p => (p.held ? [B.el('span', 'tag here', 'in my library')] : p.pdf ? [B.el('span', 'tag', 'PDF')] : []);
+    const later = async p => {
+      const r = p.wanted ? await B.act('/api/wanted/drop', {ids: [p.wanted]}) : await B.act('/api/wanted', {id: p.id});
+      if (!r.ok) return;
+      const there = now && now.papers.find(k => k.id === p.id), id = p.wanted ? null : (r.added[0] || r.known[0]);
+      if (there) there.wanted = id;
+      p.wanted = id;
+      counted(r.left); drawCard();
+    };
     const local = p => ({id: p.held, title: p.title, authors: p.authors.join(', '), venue: p.venue, year: p.year, kind: p.kind, passages: []});
     function line(p, i) {
       const n = B.el('div', 'hit' + (i === chosen ? ' on' : '')), kind = B.el('span', 'kind'), about = B.el('span', 'about'), head = B.el('div', 'head'), title = p.held ? B.link('title', local(p), 1, p.title) : B.el('span', 'title', p.title);
@@ -154,6 +162,8 @@
       if (p.page) acts.append(act('page', p.held || p.pdf ? '' : 'strong', `${p.page}, in your browser`, () => B.act('/api/online/open', {id: p.id}), 'Publisher\'s page', B.sign('outside', 16)));
       const copy = act('bibtex', '', p.doi ? 'Copy the reference in BibTeX; its DOI is sent to api.crossref.org' : 'Copy the reference in BibTeX', () => bibtex(p, copy), B.sign('copy', 16), 'BibTeX');
       acts.append(copy);
+      const failed = told && told.state === 'failed' && told.why !== 'stopped';
+      if (!p.held && !coming) { const b = act('later', p.wanted ? 'on' : failed ? 'strong' : '', p.wanted ? 'In the list To download: take it off' : 'Keep it in the list To download', () => later(p), B.sign('later', 16), p.wanted ? 'To download' : 'Later'); b.setAttribute('aria-pressed', Boolean(p.wanted)); acts.append(b); }
       if (told && told.state === 'failed' && !p.held) said.textContent = told.why === 'stopped' ? 'Stopped' : `The PDF did not come: ${told.why}`;
       aside.replaceChildren(about, acts, said, ...(written ? [written.node] : []), ...(p.abstract ? [B.el('h3', '', 'Abstract'), B.el('p', 'abstract', p.abstract)] : []));
       if (other) aside.scrollTop = 0;
