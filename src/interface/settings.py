@@ -1,5 +1,6 @@
 """What the user chose, private/settings.json (BIB_PRIVATE moves the folder): the folders of the library, the top folders left out, the
-starred documents, the .bib files of the user (read, never written), the folder of the PDFs that are fetched, the services not asked, the duplicates left as they are.
+starred documents, the .bib files of the user (read, never written), the folder of the PDFs that are fetched, the services not asked, the duplicates left as they are,
+the command that reads the scans (library/scans.py), which is written there by hand or by ./literature-search.sh reader.
 
 The file is written whole beside its place, then put in it in one move. One that cannot be read is renamed
 settings.broken-<date>.json, never overwritten, and `note` says it.
@@ -44,7 +45,7 @@ class Settings:
     def __init__(self, place, library):
         self.path, self.note, self._lock = Path(place) / 'settings.json', None, threading.RLock()
         self.library = Path(library) if library else None
-        self.others, self.left_out, self.starred, self.references, self.not_asked, self.kept, self.downloads = [], [], [], [], [], [], None
+        self.others, self.left_out, self.starred, self.references, self.not_asked, self.kept, self.reader, self.downloads = [], [], [], [], [], [], [], None
         vars(self).update(self._known())
 
     def _read(self):
@@ -72,14 +73,14 @@ class Settings:
         kept = self._read()
         return {'library': _path(kept['library']) if 'library' in kept else self.library, 'downloads': _path(kept['downloads']) if 'downloads' in kept else self.downloads,
                 'others': [Path(p) for p in _texts(kept['others'])] if 'others' in kept else self.others,
-                **{name: _texts(kept[name]) if name in kept else getattr(self, name) for name in ('left_out', 'starred', 'references', 'not_asked', 'kept')}}
+                **{name: _texts(kept[name]) if name in kept else getattr(self, name) for name in ('left_out', 'starred', 'references', 'not_asked', 'kept', 'reader')}}
 
     def folders(self):
         """Those the user chose, in their order."""
         return [folder for folder in (self.library, *self.others) if folder]
 
     def change(self, **new):
-        """library, others, left_out, starred, references, downloads, not_asked or kept; written on the disk first."""
+        """library, others, left_out, starred, references, downloads, not_asked, kept or reader; written on the disk first."""
         with self._lock:
             now = self._known() | new
             beside = self.path.with_name(f'.{self.path.name}.{secrets.token_hex(4)}')

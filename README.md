@@ -45,7 +45,7 @@ Needs Python 3.11 or later with SQLite 3.43 or later, and Poppler (`poppler-util
 ```
 
 It asks for a folder, then reads it: some ten minutes for 2,000 documents, during which they can already be searched. At each later start only what is
-new is read. A scan without text is found by its name only.
+new is read. A scan without text is found by its name only, unless you have a program that reads such pages (below).
 
 ## What stays here, what leaves
 
@@ -57,6 +57,7 @@ new is read. A scan without text is found by its name only.
 - `Online`: the words you typed go to the services in blue, at Enter or at the press of a button, never while you type. Nothing else goes with them: no
   name, no address, no key.
 - `BibTeX` of a paper online, and `Complete with Crossref`: the DOI goes to `api.crossref.org`.
+- `Read`, on a scan: the PDF goes to the program that you named for it, and to nothing else. None is named at first, and the button is not there.
 - `Download`: the PDF comes from the address that the service gives, into the folder of `Settings` › `Downloads`.
 
 ## For another program, or a terminal
@@ -72,9 +73,13 @@ The window need not be open.
 ./literature-search.sh export [folder] [--to folder]                                  the list of the whole library, in two files
 ./literature-search.sh compare <disk> [folder] [--json]                               what a disk, or a folder, holds that the library, or this other folder, has not
 ./literature-search.sh rename <which> [--title "…"] [--year …] [--author …] [--venue …]  the file under that name, in its folder
+./literature-search.sh reader [command …]                                             the program that reads the scans, or another one from now on
+./literature-search.sh read <which> …                                                 scans read by it: their words are then found
 ./literature-search.sh file <which> | show <which> | overview | update
 python3 -B tests/run.py                                                               the tests (pytest; Playwright and a browser for those of the page)
 ```
+
+The program that reads the scans is yours: a command that is given a PDF and the file where its text goes, a form feed after each page (`src/library/scans.py` says the rest). For instance a small computer on your desk.
 
 `BIB_LIBRARY`: the folder of documents before one is chosen; `BIB_PRIVATE`: where the index goes; `BIB_PYTHON`: another Python than `python3`.
 

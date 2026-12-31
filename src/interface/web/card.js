@@ -23,6 +23,7 @@
       if (d.pages) say(B.many(d.pages, 'page'));
       say(B.size(d.size), '', d.modified ? `Of ${d.modified}` : '');
       if (d.state !== 'ok') say(d.state === 'no_text' ? 'no text' : d.reason || 'unreadable', 'warn', d.state === 'no_text' ? 'A scan: found by its name only' : 'Its text could not be read');
+      else if (d.reason === 'scan') say('scan', '', 'Its words were read on its pictures: some may be wrong');
       return line;
     };
 
@@ -108,6 +109,7 @@
       mark.setAttribute('aria-pressed', on);
       acts.append(open, B.button('chip', 'Open in the computer\'s viewer (Ctrl+Enter)', () => B.openHere(d), B.sign('outside', 16)),
         B.button('chip', 'Open folder', () => B.act('/api/reveal', {id: d.id}), B.sign('folder', 16)), copy, mark);
+      if (d.state === 'no_text') acts.append(B.scan(d, () => more(++asked)));
       if (written && written.id !== d.id) written = null;
       host.replaceChildren(top, acts, ...(written ? [written.node] : []), ...same(d), ...passages(d, whole), ...places(d));
     }

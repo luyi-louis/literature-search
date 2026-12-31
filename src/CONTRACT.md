@@ -59,14 +59,19 @@ title read in two ways) beside what its former name says. `sure` when two witnes
   `unread`. Only a file with the size of another one is read, one at a time. `folders`: the fewest lines that say it all; a folder whose files are all there, or all new, is one line.
 - `tree`, `told`: these two as a text; `packed`: as JSON, one file a line; `write`, `kept`: a file written whole, or read.
 
+`scans.py`: the scans, read by another program of this computer; this one reads no picture itself. That program is a command (`reader` in `private/settings.json`, `BIB_READER` before it) to which two words are added, the PDF and
+the file where its text goes, a form feed after each page; code 0 when it is there. On its output, one JSON a line: `{"now": "waits"}`, `{"now": "works"}`, or `{"refused": "why"}`; it may be terminated. With the only word `--look`:
+`{"name", "here", "ready", "why", "page_s"}`. The text is kept in `private/scans/`, one file a document under its SHA-256, and the next update takes it in: the document is then `ok`, with the reason `scan`, and is never read again, even
+when the index is made again. A text with another number of pages, or with hardly a word, is refused. For the search only: no DOI, no year and no reference are taken from it, a digit misread would be another paper.
+
 `apart.py`: the same `Index`, whose `update` runs in a process of its own, for the server: Python runs one thread at a time, and in the server's process a long book being mended
 held a search back for seconds. It stops with the program that started it, even killed.
 
 ### For other programs
 
-`./literature-search.sh search "…" --json | duplicates ["…"] --json | names ["…"] --json | rename <which> [--year --author --venue --title --place] | bibtex <which> … | open <which> --page n | file <which> | show <which> | overview | update` (`src/library/__main__.py`): on the library and the
+`./literature-search.sh search "…" --json | duplicates ["…"] --json | names ["…"] --json | rename <which> [--year --author --venue --title --place] | bibtex <which> … | read <which> … | reader [command …] | open <which> --page n | file <which> | show <which> | overview | update` (`src/library/__main__.py`): on the library and the
 folders chosen in the application, the window open or not. `<which>`: an identifier or a DOI. JSON on the output, a sentence on the error output and code 1 when nothing is found.
-It writes nothing but `update`, and `rename`: the file under its new name, in its folder, and the line of `renamed.jsonl` that keeps the former one. The addresses of the server below serve its own page; they answer a program too while the window is open, never another site.
+It writes nothing but `update`, `read` (`private/scans/`, then an update), `reader` (`settings.json`), and `rename`: the file under its new name, in its folder, and the line of `renamed.jsonl` that keeps the former one. The addresses of the server below serve its own page; they answer a program too while the window is open, never another site.
 These names and these shapes stay: another program may count on them; what is added is added beside.
 
 Speed wanted on the real library, on this machine: a search under 150 ms, during an update too; an update with nothing new under 2 s. A word begun by one or two letters among other
@@ -118,7 +123,7 @@ DOCUMENT, in `search`:
  "places": ["Top_folder/…/name.pdf", …],
  "folder": "Top_folder",                     "" for a file at the root
  "pages": 12 | null, "size": 1234567,
- "state": "ok" | "no_text" | "unreadable", "reason": null | "encrypted" | "damaged" | "no word in its letters" | …,
+ "state": "ok" | "no_text" | "unreadable", "reason": null | "scan" (ok: its words were read on its pictures) | "encrypted" | "damaged" | "no word in its letters" | …,
  "twins": ["8c1d…", …],                      the documents that are perhaps the same
  "title_lit": [[0, 9], …],
  "found": [3, 7, 12],                        every page that holds all the words, in order; else those of passages; [] without words in the query
@@ -210,6 +215,7 @@ Host checked, POST only from the page itself, strict content policy, one instanc
 | `POST /api/listing/save` → `{written}`, `/api/listing/reveal` | the last comparison in two files, in the Downloads; the folder of what was written last |
 | `POST /api/light` `{q, text}` | `{lit, best}`: the words of the query in the text of a page; 256 kB at most |
 | `GET /web/pdf.min.js`, `pdf.worker.min.js`, `FoxitSymbol.pfb`, `FoxitDingbats.pfb` | the received copies of `lib/pdfjs`, with the content policy: a worker's is that of its own answer |
+| `GET /api/scans?look=` → `{scans: {id: {state, why, seconds}}, reader}`; `POST /api/scan` `{id}`, `/api/scan/stop` `{id}` | a scan given to the program that reads them (`scanning.py`), one at a time in the order of asking. `state`: `queued`, `waits` (that program is busy), `works`, `filed`, `done` (told once), `failed`. With `look`, `reader`: what that program says of itself, null when there is none here |
 | `POST /api/star` `{id, on}` | the starred identifiers |
 | `POST /api/update`, `/api/stop`, `/api/alive`; `GET /api/progress` | the index brought up to date in the background; also by itself at the start. `/api/alive`: the page is still there |
 | `GET /api/bibtex?id=` | `{text, notes, crossref}`: the reference, what is to be looked at, and whether Crossref may still complete it |
@@ -250,6 +256,11 @@ filtered like the search, with counts, and the lists that need his eye (without 
 `↻` with nothing new says so. Settings follows the reading that it started; before a folder is taken off, it says how many documents leave the index. A browser gives no path: `folders.js` walks through the folders itself.
 A line above the list says what stands in the way (library not there, a reading stopped halfway, a fault), with the button that mends it; what is known can still be searched.
 Fast on 2,275 documents: only the rows in view are in the page. Both themes. 1366 × 768 without a horizontal scroll.
+
+### Scans (`scans.js`)
+
+In the card of a document without text, when a program that reads them is there: `Read`, with the time it takes; then how far it is, and `×`. Once read, the card says `scan`, and its words are found like the others. `Settings` › `Scans` says which program it is, and whether it is free.
+A program that is not there: nothing is shown.
 
 ### The list, and two folders compared (`listing.js`)
 

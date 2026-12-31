@@ -31,6 +31,6 @@ if [ -n "$MISSING" ]; then
   exit 1
 fi
 case "${1:-}" in
-  search|duplicates|names|rename|export|compare|bibtex|open|file|show|overview|update|--help|-h) PYTHONPATH="$HERE/src" exec "$PY" -B -m library "$@" ;;
+  search|duplicates|names|rename|read|reader|export|compare|bibtex|open|file|show|overview|update|--help|-h) PYTHONPATH="$HERE/src" exec "$PY" -B -m library "$@" ;;
 esac
 exec "$PY" -B "$HERE/src/interface/server.py" "$@"

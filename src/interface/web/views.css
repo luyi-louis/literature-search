@@ -112,6 +112,8 @@
 .acts .strong { padding: 0 18px; }
 .acts .star { font-size: 17px; padding: 0 9px; color: var(--dim); }
 .acts .star.on { color: var(--star); }
+.scan { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; }
+.scan progress { width: 90px; height: 6px; }
 .copied::after { content: "✓ Copied"; position: absolute; inset: -1px; display: grid; place-items: center; min-width: 74px; border-radius: 6px; background: var(--ok); color: #fff; font: 600 13px var(--font); }
 :root[data-theme="dark"] .copied::after { color: #14181f; }
 h3 { font-size: 12px; line-height: 17px; font-weight: 600; color: var(--dim); }

@@ -8,10 +8,13 @@
     ./literature-search.sh rename <which> [--year …] [--author …] [--venue …] [--title …] [--place …]  that name given to the file, in its folder; what is not said is what is proposed
     ./literature-search.sh export [folder] [--to folder]                                               the list of the whole library, every kind of file: its tree in .txt, with the SHA-256 in .json
     ./literature-search.sh compare <disk> [folder] [--json]                                            what a disk, or a folder, holds that the library, or this other folder, has not
+    ./literature-search.sh read <which> …                                                              scans read by the program that `reader` names: their words are then found
+    ./literature-search.sh reader [command …]                                                          that program, or another one from now on (library/scans.py)
     ./literature-search.sh file <which> | show <which> [query] | overview | update
 
 <which>: the identifier a search gives, or a DOI. search, duplicates and compare with --json, show and overview answer in JSON (shapes: ../CONTRACT.md); what is not found is said on the
-error output, and the code is then 1. Nothing is written but by update, rename (kept in private/renamed.jsonl), export and compare (private/list.json), nothing goes to the network. Without the script: PYTHONPATH=src python3 -B -m library …
+error output, and the code is then 1. Nothing is written but by update, rename (kept in private/renamed.jsonl), read (private/scans/), reader,
+export and compare (private/list.json), nothing goes to the network but a scan to the program named to read it. Without the script: PYTHONPATH=src python3 -B -m library …
 
 The library and the folders left out are those chosen in the application (private/settings.json); BIB_PRIVATE moves the index, BIB_LIBRARY the library before one is chosen.
 """
@@ -21,10 +24,10 @@ import json
 from pathlib import Path
 import sys
 
-from interface import crossref, documents, listings, places, renaming
+from interface import crossref, documents, listings, places, renaming, scanning
 from interface.settings import Settings, library_folder, private_folder
 
-from . import bibtex, listing
+from . import bibtex, listing, scans
 from .index import Busy, Damaged, Index, NoLibrary, NoPoppler
 
 
@@ -37,9 +40,9 @@ def asked():
     search.add_argument('--folder')
     search.add_argument('--limit', type=int, default=10)
     search.add_argument('--json', action='store_true')
-    for name, said in (('bibtex', 'their references'), ('open', 'the PDF in the computer\'s viewer'), ('file', 'the place of the PDF'), ('show', 'all that is known of a document')):
+    for name, said in (('bibtex', 'their references'), ('read', 'scans read by the program named for it'), ('open', 'the PDF in the computer\'s viewer'), ('file', 'the place of the PDF'), ('show', 'all that is known of a document')):
         one = actions.add_parser(name, help=said)
-        one.add_argument('which', nargs='+' if name == 'bibtex' else None, help='an identifier or a DOI')
+        one.add_argument('which', nargs='+' if name in ('bibtex', 'read') else None, help='an identifier or a DOI')
         if name == 'open':
             one.add_argument('--page', type=int, default=1)
         if name == 'show':
@@ -61,6 +64,8 @@ def asked():
     beside.add_argument('disk', type=Path)
     beside.add_argument('folder', nargs='?', type=Path, help='the whole library, if not said')
     beside.add_argument('--json', action='store_true')
+    program = actions.add_parser('reader', help='the program that reads the scans, or another one from now on')
+    program.add_argument('command', nargs=argparse.REMAINDER, help='its command; nothing: which one it is, and whether it can read now')
     actions.add_parser('overview', help='the counts')
     actions.add_parser('update', help='read what is new')
     return parser.parse_args()
@@ -131,6 +136,32 @@ def rename(index, options, which):
     update(index)
 
 
+def read(index, words, idents):
+    """The scans, one after the other, then the index takes in what was read."""
+    done, failed = 0, 0
+    for ident in idents:
+        known = index.document(ident)
+        try:
+            if known['state'] != 'no_text':
+                raise scans.Unread('it has its text')
+            scanning.read(index.place, words, index.file(ident), ident, known['pages'], lambda state: print(f'{ident}  {state}', file=sys.stderr, flush=True))
+            done += 1
+            print(f'{ident}  read')
+        except scans.Unread as why:
+            failed += 1
+            print(f'{ident}  not read: {why}', file=sys.stderr)
+    if done:
+        update(index)
+    return 1 if failed else 0
+
+
+def reader(chosen, words):
+    if words:
+        chosen.change(reader=words)
+    now = scans.command(chosen.reader)
+    print(json.dumps({'command': now, 'reader': scans.look(now)}, ensure_ascii=False, indent=1))
+
+
 def listed(options, folders):
     """export and compare: the same as in the page, done here."""
     def progress(stage, done, total):
@@ -157,6 +188,8 @@ def main():
     chosen = Settings(private_folder(), library_folder())
     if options.action in ('export', 'compare'):
         return listed(options, chosen.folders())
+    if options.action == 'reader':
+        return reader(chosen, options.command)
     index = Index(private_folder(), chosen.library, chosen.left_out, chosen.others + places.besides(chosen.folders(), chosen.downloads))
     index.own.paths, index.registered = [Path(p) for p in chosen.references], crossref.Crossref(private_folder() / 'crossref').known
 
@@ -166,6 +199,8 @@ def main():
         update(index)
     elif options.action == 'search':
         search(index, options)
+    elif options.action == 'read':
+        sys.exit(read(index, scans.command(chosen.reader), [called(which) for which in options.which]))
     elif options.action == 'duplicates':
         duplicates(index, options, chosen.kept)
     elif options.action == 'names':

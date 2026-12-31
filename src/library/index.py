@@ -22,7 +22,7 @@ import time
 import unicodedata
 import zlib
 
-from . import bibtex, duplicates, light, names, naming, pdf, search
+from . import bibtex, duplicates, light, names, naming, pdf, scans, search
 from .letters import folded, indexed
 
 try:
@@ -248,7 +248,7 @@ class Index:
         with self._reading() as db:
             first, second = (db.execute('SELECT text FROM page WHERE number = (SELECT number FROM document WHERE id = ?) << ? | ?', (id, SHIFT, n)).fetchone() for n in (1, 2))
             same = db.execute("SELECT 1 FROM document WHERE authors = ? AND year = ? AND id <> ? AND places <> '' LIMIT 1", (known['authors'], known['year'], id)).fetchone()
-        text, second = (zlib.decompress(page[0]).decode() if page else '' for page in (first, second))
+        text, second = (zlib.decompress(page[0]).decode() if page and known['reason'] != pdf.SCAN else '' for page in (first, second))       # a volume misread on a picture is worse than none
         entry, notes = bibtex.of(known, text, known['pdf_authors'], self.own, second=second, known=self.registered(known['doi']))
         if same and not self.own.find(known['doi'], known['title']):             # two papers of one author in one year: each says its subject
             entry = (entry[0], bibtex.key(entry[2], taken={entry[1]}), entry[2])
@@ -532,6 +532,7 @@ class Index:
         report.stopped = done < len(todo)
         report.removed = lost.total() + sum(not known[p][2] for p in gone) - report.moved + len(hide)
         if not report.stopped:
+            touched += self._read_scans(db)
             self._finish(db, touched)
         report.unreadable, report.no_text = (db.execute("SELECT count(*) FROM document WHERE state = ? AND places <> ''", (s,)).fetchone()[0] for s in ('unreadable', 'no_text'))
         return report
@@ -597,20 +598,42 @@ class Index:
                'pdf_title': reading.title, 'pdf_authors': reading.authors, 'own_title': reading.own_title, 'own_authors': reading.own_authors,
                'own_year': min(reading.years, default=None), 'sketch': reading.sketch or None, 'replaces': replaces}
         number = db.execute(f"INSERT INTO document ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", (*row.values(),)).lastrowid
-        pages = reading.pages[:MOST_PAGES]
+        self._write(db, number, reading.pages[:MOST_PAGES])
+        return number
+
+    def _write(self, db, number, pages):
         texts = [(number << SHIFT | n, text) for n, text in enumerate(pages, 1) if text]
         db.executemany('INSERT INTO page VALUES (?, ?)', ((n, zlib.compress(text.encode())) for n, text in texts))
         db.executemany('INSERT INTO body (rowid, text) VALUES (?, ?)', ((n, indexed(text)) for n, text in texts))
         db.executemany('INSERT INTO compound VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET documents = documents + 1', _compounds(pages))
-        return number
 
-    def _forget(self, db, number):
-        """A document leaves, with all that was kept of it. Its identifier goes to the one that took its place."""
+    def _empty(self, db, number):
+        """The text of a document leaves."""
         span = (number << SHIFT, number + 1 << SHIFT)
         pages = [zlib.decompress(text).decode() for (text,) in db.execute('SELECT text FROM page WHERE number >= ? AND number < ?', span)]
         db.executemany('UPDATE compound SET documents = documents - 1 WHERE joined = ? AND place = ?', _compounds(pages))
         for table, key in (('page', 'number'), ('body', 'rowid')):
             db.execute(f'DELETE FROM {table} WHERE {key} >= ? AND {key} < ?', span)
+
+    def _read_scans(self, db):
+        """The scans that a program has read since (scans.py): their text comes in. Gives how many."""
+        done = 0
+        for number, sha, *kept in db.execute("SELECT number, sha, pages, pdf_title, pdf_authors FROM document WHERE state = 'no_text' AND sha IS NOT NULL").fetchall():
+            text = scans.kept(self.place, sha.hex())
+            reading = text and pdf.scanned(pdf.Reading('no_text', None, kept[0], title=kept[1], authors=kept[2]), text)
+            if reading:
+                with _transaction(db):
+                    self._empty(db, number)
+                    self._write(db, number, reading.pages[:MOST_PAGES])
+                    db.execute("UPDATE document SET state = ?, reason = ?, own_title = ?, own_authors = ?, sketch = ?, places = '' WHERE number = ?",
+                               (reading.state, reading.reason, reading.own_title, reading.own_authors, reading.sketch or None, number))
+                    self._name(db, number)
+                done += 1
+        return done
+
+    def _forget(self, db, number):
+        """A document leaves, with all that was kept of it. Its identifier goes to the one that took its place."""
+        self._empty(db, number)
         db.execute('DELETE FROM card WHERE rowid = ?', (number,))
         (id,) = db.execute('DELETE FROM document WHERE number = ? RETURNING id', (number,)).fetchone()
         db.execute('UPDATE document SET id = ? WHERE number = (SELECT min(number) FROM document WHERE replaces = ?)', (id, number))

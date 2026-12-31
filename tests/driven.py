@@ -172,7 +172,7 @@ def told(file, place, chosen):
     assert small_library.SMALL == NOTES
     port, library = _free_port(), small_library.make(place / 'library')
     env = {**os.environ, 'BIB_PRIVATE': str(place / 'private'), 'BIB_TICKETS': str(place / 'tickets'), 'BIB_LIBRARY': str(library), 'BIB_DOWNLOADS': str(place / 'Papers'), 'XDG_DATA_HOME': str(place / 'share'),
-           'PYTHONDONTWRITEBYTECODE': '1'}
+           'PYTHONDONTWRITEBYTECODE': '1', 'BIB_READER': f'{sys.executable} -B {ROOT}/tests/played_reader.py slow'}
     url = f'http://127.0.0.1:{port}/'
     server = subprocess.Popen([sys.executable, '-B', str(ROOT / 'tests/played_server.py'), '--port', str(port), '--no-window'],
                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)

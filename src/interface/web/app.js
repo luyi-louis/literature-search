@@ -101,8 +101,11 @@
       if (progress.ended !== ended) { ended = progress.ended; B.api('/api/settings').then(r => { if (r.ok) draw(r); }); }
     };
     draw(now); watch(now);
+    const scans = part('Scans');
+    scans.hidden = true;
+    B.scanReader().then(r => { if (r) { scans.hidden = false; scans.append(row(B.sign('glass', 18), B.el('span', '', `Read by ${r.name}`), B.el('span', 'dim', r.ready ? 'ready' : r.why || 'not free'))); } });
     const known = [['Version', start.version], ['Licence', 'Apache 2.0'], ['Index', start.private], ...start.notes.map(n => ['⚠', n])];
-    await B.dialog([part('Folders of documents', list, add, why, going), kept, part('Downloads', coming), part('My .bib files', ...await references()), part('Theme', themes), part('About', pairs(known))], [['Close', null]], 'settings');
+    await B.dialog([part('Folders of documents', list, add, why, going), kept, part('Downloads', coming), scans, part('My .bib files', ...await references()), part('Theme', themes), part('About', pairs(known))], [['Close', null]], 'settings');
     watch = null;
   };
 

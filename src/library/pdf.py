@@ -1,6 +1,6 @@
 """One PDF read by Poppler: its text page by page, mended for the index, and what it says of itself: DOI, title, authors, years."""
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from heapq import nsmallest
 import html
 import os
@@ -22,6 +22,7 @@ except ImportError:         # Windows
 
 LIMIT = 900                 # seconds of work for one file, however busy the machine is; of the clock on Windows
 FEW_WORDS = 3               # a page, on average: under it the document is a scan, or pictures
+SCAN = 'scan'               # the reason of a document whose state is ok, but whose text was read on its pictures
 
 
 class Stopped(Exception):
@@ -101,6 +102,19 @@ def read(path, stop=lambda: False, limit=LIMIT):
     doi = doi_in(sheets, ' '.join(about.get(k, '') for k in ('Title', 'Subject', 'Keywords')), xmp)
     title, authors = (_line(re.sub(r'<[^<>]{1,40}>', ' ', html.unescape(about.get(k, '')))) or None for k in ('Title', 'Author'))
     return Reading(state, reason, len(sheets), 0, pages, doi, title, authors, *owned(title, authors, pages), years_in(sheets, doi), sketch_of(pages))
+
+
+def scanned(reading, text):
+    """A scan with the text that a program read on its pictures (scans.py), a form feed after each page; None when it is not of these pages, or holds hardly a word. For the search: a digit
+    misread would make another paper of it, so that neither a DOI nor a year is taken there."""
+    sheets = text.split('\f')
+    if not sheets[-1].strip():
+        sheets.pop()
+    pages = mend(sheets)
+    if len(pages) != reading.count or _legible(pages)[0] != 'ok':
+        return None
+    title, authors = owned(reading.title, reading.authors, pages)
+    return replace(reading, state='ok', reason=SCAN, pages=pages, own_title=title, own_authors=authors, sketch=sketch_of(pages))
 
 
 def _legible(pages):

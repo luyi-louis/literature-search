@@ -6,7 +6,7 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'lib'), str(ROOT / 'tests')]
-for name in ('BIB_PRIVATE', 'BIB_LIBRARY', 'BIB_TICKETS'):       # nor what is set for the application
+for name in ('BIB_PRIVATE', 'BIB_LIBRARY', 'BIB_TICKETS', 'BIB_READER'):       # nor what is set for the application
     os.environ.pop(name, None)
 os.environ['BIB_DOWNLOADS'] = '/nowhere/Papers'         # never the folder of the person who runs them
 os.environ['XDG_DATA_HOME'] = '/nowhere/share'          # nor their trash

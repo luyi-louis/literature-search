@@ -4,7 +4,7 @@
 Listens on 127.0.0.1 only. Serves the page (web/) under a strict content policy and answers it (addresses and shapes:
 ../CONTRACT.md). Every request must name this host and this port and must not come from another site; a POST must be JSON.
 The library is only read, but for a duplicate put in the trash and a document renamed, at the press of the user. What is written (index, settings, pictures of pages) is under private/, the tickets under tickets/, the PDFs that the user
-fetches in the folder chosen for them, the lists asked for in the Downloads.
+fetches in the folder chosen for them, the lists asked for in the Downloads. A scan goes to the program that the user named to read it, at his press.
 Closing the window stops everything.
 """
 import argparse
@@ -30,9 +30,9 @@ import zlib
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [p for p in (str(ROOT / 'src'), str(ROOT / 'lib')) if p not in sys.path]
 
-from interface import crossref, documents, listings, places, renaming, tickets, trash, window  # noqa: E402
+from interface import crossref, documents, listings, places, renaming, scanning, tickets, trash, window  # noqa: E402
 from interface.settings import Settings, SettingsError, library_folder, private_folder  # noqa: E402
-from library import bibtex, duplicates  # noqa: E402
+from library import bibtex, duplicates, scans  # noqa: E402
 from library.apart import Busy, Index, NoLibrary  # noqa: E402
 from library.index import NOT_READ, Damaged  # noqa: E402
 from library.search import SORTS  # noqa: E402
@@ -41,7 +41,7 @@ from online.net import Failed, checked  # noqa: E402
 from online.sources import SOURCES, of_arxiv  # noqa: E402
 
 APP = 'Literature Search'
-VERSION = "1.06.1"
+VERSION = "1.07.0"
 HOST, PORT = '127.0.0.1', 8772
 WEB = Path(__file__).resolve().parent / 'web'
 RECEIVED = {'/favicon.ico': WEB / 'favicon.svg', '/web/suite-shell.css': ROOT / 'lib/charte/suite-shell.css', '/web/suite-shell.js': ROOT / 'lib/charte/suite-shell.js',
@@ -162,6 +162,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.names, self.renamed = renaming.Readings(), {}     # {what the page was told: [(former place, new one)]}, for this session
         self.trashed, self._bin = {}, threading.Lock()         # {what the page was told: the file that went to the trash}, for this session
         self.listings = listings.Listings(self.private, lambda: self.settings.folders())
+        self.scans = scanning.Scans(self.private, lambda: scans.command(self.settings.reader), self.file, self.index.document, self.update)
         self.tickets, self.ticket_note = None, None
         try:
             if tickets.TEMPLATE.is_dir():       # the public copy has none: no Report
@@ -192,6 +193,8 @@ class Server(http.server.ThreadingHTTPServer):
         if hasattr(self, 'names'):
             self.names.close()
             self.listings.halt(20)
+        if hasattr(self, 'scans'):
+            self.scans.close(20)
         if hasattr(self, 'online'):
             self.online.stop(seconds=3)
 
@@ -238,6 +241,21 @@ class Server(http.server.ThreadingHTTPServer):
         if found is None:
             raise Refusal('This document is no longer in the index')
         return {'document': found}
+
+    def scanned(self, given):
+        """The scans asked for, and with `look` the program that would read one: null when there is none here."""
+        return {'scans': self.scans.told(), **({'reader': self.scans.look()} if given.get('look') else {})}
+
+    def scan(self, given):
+        ident = str(given.get('id'))
+        if not IDENTIFIER.fullmatch(ident):
+            raise Refusal('This document is no longer in the index')
+        self.scans.ask(ident)
+        return self.scanned({})
+
+    def stop_scan(self, given):
+        self.scans.stop(str(given.get('id')))
+        return self.scanned({})
 
     def bibtex(self, given):
         self.index.own.paths = [Path(p) for p in self.settings.references]
@@ -662,12 +680,14 @@ def whole(value, least, most):
 
 READ = {'/api/start': Server.start, '/api/progress': Server.progress, '/api/search': Server.search, '/api/document': Server.document,
         '/api/bibtex': Server.bibtex, '/api/settings': Server.choices, '/api/references': Server.references, '/api/version': Server.version,
-        '/api/folders': Server.look, '/api/duplicates': Server.duplicates, '/api/names': Server.unnamed, '/api/name': Server.name, '/api/online': Server.told_online, '/api/fetched': Server.fetched, '/api/listing': Server.listed}
+        '/api/folders': Server.look, '/api/duplicates': Server.duplicates, '/api/names': Server.unnamed, '/api/name': Server.name, '/api/online': Server.told_online, '/api/fetched': Server.fetched, '/api/listing': Server.listed,
+        '/api/scans': Server.scanned}
 WRITE = {'/api/light': Server.light, '/api/open': Server.open, '/api/reveal': Server.reveal, '/api/star': Server.star, '/api/duplicates': Server.keep, '/api/trash': Server.discard,
          '/api/restore': Server.restore, '/api/rename': Server.rename, '/api/unname': Server.unname, '/api/update': Server.start_update,
          '/api/stop': Server.stop_update, '/api/settings': Server.choices, '/api/references': Server.references, '/api/crossref': Server.complete, '/api/alive': Server.progress,
          '/api/listing': Server.list_all, '/api/listing/stop': Server.stop_listing, '/api/listing/save': Server.save_comparison, '/api/listing/reveal': Server.reveal_list,
-         '/api/online': Server.ask_online, '/api/fetch': Server.fetch, '/api/fetch/stop': Server.stop_fetch, '/api/online/bibtex': Server.online_bibtex, '/api/online/open': Server.open_online}
+         '/api/online': Server.ask_online, '/api/fetch': Server.fetch, '/api/fetch/stop': Server.stop_fetch, '/api/online/bibtex': Server.online_bibtex, '/api/online/open': Server.open_online,
+         '/api/scan': Server.scan, '/api/scan/stop': Server.stop_scan}
 
 
 def part(asked, size):
@@ -712,7 +732,7 @@ class Request(http.server.BaseHTTPRequestHandler):
         self.server.seen = time.monotonic()
         try:
             reply = {'ok': True, **action(self.server, given)}
-        except (Refusal, Refused, SettingsError, listings.Refused, trash.NoTrash) as refusal:
+        except (Refusal, Refused, SettingsError, listings.Refused, scanning.Refused, trash.NoTrash) as refusal:
             reply = {'ok': False, 'message': str(refusal)}
         except Damaged:
             self.server.start_update(None)
